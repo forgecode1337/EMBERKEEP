@@ -1,0 +1,1729 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Idle Kingdom Defense</title><style>/* Design system: change colours, spacing and shapes here only. */
+@import url('https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;700&display=swap');
+:root{--bg:#151515;--bg2:#292929;--line:#51402B;--gold:#C49A45;--gold-hi:#F3D78C;--crimson:#8C3030;--emerald:#34744B;--blue:#3979C5;--silver:#D8D8D8;--muted:#777777;
+  --gap:8px;--pad:12px;--radius:3px;--tap:46px;--head:'Pixelify Sans',monospace}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;min-height:100dvh;display:flex;background:var(--bg);color:var(--silver);font:15px/1.4 system-ui,sans-serif;text-align:center;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#screen{margin:auto;width:100%;max-width:780px;display:flex;flex-wrap:wrap;justify-content:center;align-content:center;align-items:stretch;gap:var(--gap);padding:var(--pad)}
+h1,h2{font-family:var(--head);color:var(--gold-hi);margin:0;animation:rise .25s}
+h1{flex-basis:100%;font-size:clamp(28px,8vw,44px);text-shadow:0 3px 0 var(--line)}
+h2{font-size:18px}
+p{flex-basis:100%;margin:0}
+p:empty{display:none}
+/* buttons: secondary by default */
+button{min-height:var(--tap);min-width:140px;padding:6px var(--pad);font:700 15px var(--head);color:var(--gold-hi);background:var(--bg2);border:2px solid var(--line);border-radius:var(--radius);box-shadow:0 3px 0 #000;cursor:pointer;align-self:center}
+button.primary{background:var(--gold);border-color:var(--gold-hi);color:var(--bg)}
+button.danger{background:var(--crimson);border-color:var(--gold);color:#fff}
+button:hover:enabled{border-color:var(--gold-hi)}
+button:active:enabled{transform:translateY(3px);box-shadow:none}
+button:focus-visible{outline:3px solid var(--blue)}
+button:disabled{background:var(--bg);border-color:var(--bg2);color:var(--muted);box-shadow:none;cursor:default}
+#screen.menu>button{flex-basis:min(100%,240px)}
+/* tabs */
+nav{flex-basis:100%;display:flex;flex-wrap:wrap;gap:4px}
+nav button{flex:1;min-width:96px}
+nav button:disabled{background:var(--bg2);border-color:var(--gold);color:var(--gold-hi)}
+/* panels and cards */
+section,.dialog{display:flex;flex-direction:column;gap:6px;background:var(--bg2);border:2px solid var(--line);border-radius:var(--radius);box-shadow:inset 0 0 0 2px #000,0 4px 0 #000;padding:var(--pad)}
+section{width:min(100%,240px);font-size:14px;animation:rise .25s}
+section button{margin-top:auto}
+.dialog{width:min(100%,460px)}
+section>span{align-self:center;width:48px;height:48px;font:700 26px/44px var(--head);color:var(--bg);border:2px solid var(--gold);border-radius:var(--radius)}
+.slots{display:flex;gap:4px}
+.slots b{flex:1;min-height:var(--tap);padding:2px;border:2px dashed var(--line);font:12px system-ui;overflow-wrap:anywhere}
+.toast{border:2px solid var(--emerald);background:var(--bg2);padding:var(--gap)}
+/* resource counters and progress bars */
+.hud{flex-basis:100%;display:flex;flex-wrap:wrap;justify-content:center;gap:4px}
+.hud span{background:var(--bg2);border:2px solid var(--line);border-radius:var(--radius);padding:2px var(--gap);font-weight:700}
+.meter{position:relative;flex-basis:100%;background:var(--bg2);border:2px solid var(--line);font-size:13px;font-weight:700;text-shadow:0 1px 2px #000}
+.meter i{position:absolute;inset:0 auto 0 0;background:var(--crimson);transition:width .2s}
+.meter.xp i{background:var(--blue)}
+.meter b{position:relative}
+canvas{width:100%;max-width:720px;aspect-ratio:8/5;image-rendering:pixelated;border:2px solid var(--line)}
+label{flex-basis:100%;display:flex;justify-content:space-between;align-items:center;gap:var(--pad);min-height:var(--tap)}
+input{flex:0 1 320px;min-width:0;accent-color:var(--gold)}
+#screen.battle{gap:6px;padding:6px}
+.battle button{min-width:0;flex:1 1 30%;font-size:13px}
+@media(orientation:landscape) and (max-height:500px){canvas{width:auto;height:50vh}.battle button{flex:0 1 auto}.meter{flex-basis:40%}}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head>
+<body><main id="screen"><p>Loading</p></main>
+
+<script>(()=>{
+// Price = base × (1 + 0.5L + 0.1L²): steady growth without exponential walls.
+// Research (military, defense, economy) also costs 1 wood from level 3. Combat Mastery costs 1 crystal.
+const UPGRADES = Object.freeze({
+  castle: { group: 'castle', name: 'Maximum health', stat: 'hp', per: 40, percent: false, max: 60, base: 20 },
+  armor: { group: 'castle', name: 'Armor', stat: 'armor', per: 0.02, percent: true, max: 10, base: 40 },
+  regen: { group: 'castle', name: 'Regeneration (per second)', stat: 'regen', per: 0.5, percent: false, max: 10, base: 50 },
+  archerDamage: { group: 'castle', name: 'Archer damage', stat: 'archerDamage', per: 0.05, percent: true, max: 10, base: 40 },
+  archerSpeed: { group: 'castle', name: 'Archer attack speed', stat: 'archerSpeed', per: 0.04, percent: true, max: 10, base: 50 },
+  capacity: { group: 'castle', name: 'Defensive capacity (team slots)', stat: 'slots', per: 1, percent: false, max: 1, base: 400 },
+  heroAttack: { group: 'hero', name: 'Attack damage', stat: 'attack', per: 0.05, percent: true, max: 15, base: 30 },
+  heroHp: { group: 'hero', name: 'Maximum health', stat: 'heroHp', per: 0.08, percent: true, max: 10, base: 30 },
+  heroDefense: { group: 'hero', name: 'Defense', stat: 'defense', per: 4, percent: false, max: 10, base: 30 },
+  speed: { group: 'hero', name: 'Attack speed', stat: 'heroSpeed', per: 0.08, percent: true, max: 20, base: 30 },
+  crit: { group: 'hero', name: 'Critical chance', stat: 'crit', per: 0.02, percent: true, max: 10, base: 50 },
+  critDamage: { group: 'hero', name: 'Critical damage', stat: 'critDamage', per: 0.1, percent: true, max: 10, base: 50 },
+  skill: { group: 'hero', name: 'Skill effectiveness', stat: 'skill', per: 0.08, percent: true, max: 10, base: 50 },
+  towerDamage: { group: 'tower', name: 'Attack damage', stat: 'towerDamage', per: 0.06, percent: true, max: 15, base: 40 },
+  towerRange: { group: 'tower', name: 'Attack range', stat: 'towerRange', per: 8, percent: false, max: 10, base: 30 },
+  towerSpeed: { group: 'tower', name: 'Attack speed', stat: 'towerSpeed', per: 0.04, percent: true, max: 10, base: 50 },
+  blast: { group: 'tower', name: 'Area damage radius', stat: 'blast', per: 0.08, percent: true, max: 8, base: 50 },
+  projectile: { group: 'tower', name: 'Projectile speed', stat: 'projectile', per: 0.1, percent: true, max: 5, base: 30 },
+  chill: { group: 'tower', name: 'Slow strength', stat: 'chill', per: 0.02, percent: true, max: 8, base: 50 },
+  wallHealth: { group: 'tower', name: 'Wall durability', stat: 'wallPct', per: 0.1, percent: true, max: 10, base: 40 },
+  weapons: { group: 'military', name: 'Improved Weapons', stat: 'physical', per: 0.05, percent: true, max: 5, base: 60 },
+  archery: { group: 'military', name: 'Advanced Archery', stat: 'rangedSpeed', per: 0.04, percent: true, max: 5, base: 60, needs: { weapons: 1 } },
+  training: { group: 'military', name: 'Critical Training', stat: 'crit', per: 0.02, percent: true, max: 5, base: 80, needs: { weapons: 2 } },
+  mastery: { group: 'military', name: 'Combat Mastery', stat: 'attack', per: 0.06, percent: true, max: 3, base: 150, needs: { training: 2 } },
+  walls: { group: 'defense', name: 'Reinforced Walls', stat: 'hpPct', per: 0.06, percent: true, max: 5, base: 60 },
+  plate: { group: 'defense', name: 'Improved Armor', stat: 'armor', per: 0.02, percent: true, max: 5, base: 80, needs: { walls: 1 } },
+  engineering: { group: 'defense', name: 'Defensive Engineering', stat: 'towerDamage', per: 0.05, percent: true, max: 5, base: 80, needs: { walls: 2 } },
+  studies: { group: 'defense', name: 'Regeneration Studies', stat: 'regen', per: 0.5, percent: false, max: 5, base: 80, needs: { plate: 1 } },
+  collection: { group: 'economy', name: 'Gold Collection', stat: 'gold', per: 0.05, percent: true, max: 5, base: 60 },
+  merchant: { group: 'economy', name: 'Merchant Knowledge (wave gold)', stat: 'waveGold', per: 0.1, percent: true, max: 5, base: 60, needs: { collection: 1 } },
+  resources: { group: 'economy', name: 'Resource Management (extra wave wood)', stat: 'wood', per: 1, percent: false, max: 3, base: 100, needs: { collection: 2 } },
+  production: { group: 'economy', name: 'Efficient Production', stat: 'production', per: 0.1, percent: true, max: 10, base: 80, needs: { collection: 1 } },
+});
+const RESEARCH = Object.freeze(['military', 'defense', 'economy']);
+
+const CONFIG = Object.freeze({
+  gameVersion: '0.13.0',
+  saveVersion: 9,
+  saveKey: 'ikd.save',
+  debug: false, // set false for release
+  defaultSettings: Object.freeze({ music: 70, sfx: 80, speed: 1, master: 80, musicOn: true, sfxOn: true, quality: 'medium' }),
+  speeds: Object.freeze([1, 2]),
+  initialProgress: Object.freeze({ gold: 0, wave: 1,
+    levels: Object.freeze(Object.fromEntries(Object.keys(UPGRADES).map((k) => [k, 0]))),
+    heroes: { lyra: { level: 1, xp: 0 }, eldric: { level: 1, xp: 0 } }, formation: ['lyra', 'eldric'],
+    wood: 0, stone: 0, crystals: 0, rewarded: 0, txNext: 1, ledger: Object.freeze([]),
+    best: 1, items: Object.freeze([]), itemNext: 1, campaign: Object.freeze({ done: {} }), idle: Object.freeze({ last: 0, seconds: 0, away: 0, pending: {}, carry: {} }), structures: Object.freeze({}) }),
+});
+
+const BATTLE = Object.freeze({ castleX: 90, spawnX: 500, waveDelay: 3, scale: { hp: 1.16, damage: 1.09, gold: 1.12 } });
+// New enemy types only need an entry here and a place in WAVE_LIST.
+// armor reduces physical damage, resist reduces magic. special.kind: slam hits the target, breath hits everything.
+const BASE = {
+  goblin: { name: 'Goblin', hp: 20, speed: 45, damage: 4, interval: 1, range: 22, gold: 3, xp: 3, size: 11, color: '#3f7d2a' },
+  skeleton: { name: 'Skeleton', hp: 30, speed: 42, damage: 5, interval: 1.1, range: 22, gold: 4, xp: 4, size: 11, color: '#d9d6c3' },
+  orc: { name: 'Orc', hp: 65, speed: 28, damage: 10, interval: 1.4, range: 26, gold: 7, xp: 7, size: 15, color: '#55692f' },
+  wolf: { name: 'Dire Wolf', hp: 18, speed: 90, damage: 3, interval: 0.6, range: 24, gold: 4, xp: 4, size: 11, color: '#555b66' },
+  troll: { name: 'Troll', hp: 130, speed: 22, damage: 16, interval: 2, range: 30, gold: 14, xp: 14, size: 20, color: '#4f8577', armor: 0.2, regen: 0.01 },
+  darkmage: { name: 'Dark Mage', hp: 24, speed: 35, damage: 6, interval: 1.8, range: 150, gold: 6, xp: 6, size: 12, color: '#3b2259', magic: true, ranged: true, resist: 0.3 },
+  wyvern: { name: 'Wyvern', hp: 35, speed: 55, damage: 6, interval: 1.2, range: 30, gold: 7, xp: 7, size: 13, color: '#a8462f', flying: true },
+  golem: { name: 'Ancient Golem', hp: 150, speed: 18, damage: 18, interval: 2.4, range: 30, gold: 18, xp: 18, size: 19, color: '#7a7268', armor: 0.45 },
+  king: { name: 'Goblin King', hp: 110, speed: 28, damage: 12, interval: 1.6, range: 45, gold: 30, xp: 30, size: 25, color: '#5c8a2a',
+    boss: true, special: { kind: 'slam', every: 6, windup: 1.2, damage: 24 } },
+  golemlord: { name: 'Golem Colossus', hp: 320, speed: 15, damage: 18, interval: 2.6, range: 48, gold: 60, xp: 60, size: 30, color: '#6b625a',
+    boss: true, armor: 0.45, special: { kind: 'slam', every: 8, windup: 1.8, damage: 35 } },
+  dragon: { name: 'Ancient Dragon', hp: 300, speed: 30, damage: 10, interval: 1.8, range: 130, gold: 100, xp: 100, size: 28, color: '#8c1f28',
+    boss: true, flying: true, magic: true, ranged: true, resist: 0.2, special: { kind: 'breath', every: 7, windup: 1.5, damage: 25 } },
+};
+// Regional variants reuse a base enemy's behavior and drawing with new names, colours and strength.
+const variant = (base, name, color, more = {}) => ({ ...BASE[base], shape: base, name, color, ...more });
+const ENEMIES = Object.freeze({ ...BASE,
+  icewolf: variant('wolf', 'Ice Wolf', '#a9d8ef', { hp: 24 }),
+  frostorc: variant('orc', 'Frost Orc', '#5b86a8', { resist: 0.2 }),
+  yeti: variant('troll', 'Yeti', '#dfe9f2'),
+  frostgiant: variant('golemlord', 'Frost Giant', '#7fb4d9'),
+  imp: variant('wyvern', 'Ember Imp', '#e2702a', { hp: 26, size: 10 }),
+  hound: variant('wolf', 'Ash Hound', '#8a3b22', { damage: 4 }),
+  cinder: variant('golem', 'Cinder Golem', '#5a2a1e', { resist: 0.2, armor: 0.3 }),
+  titan: variant('golemlord', 'Magma Titan', '#b23c17'),
+  boneknight: variant('skeleton', 'Bone Knight', '#8f8aa8', { hp: 55, armor: 0.3 }),
+  wraith: variant('wyvern', 'Wraith', '#4b3a75', { magic: true, resist: 0.3 }),
+  necromancer: variant('darkmage', 'Necromancer', '#22123a'),
+  lich: variant('darkmage', 'Lich Lord', '#5d2e8c', { hp: 260, size: 24, gold: 60, xp: 60, boss: true, special: { kind: 'breath', every: 7, windup: 1.5, damage: 20 } }),
+  drake: variant('wyvern', 'Drake', '#b02a37', { hp: 50, damage: 8 }),
+});
+const HERO_RULES = Object.freeze({ slots: 3, levelCap: 30, attackPerLevel: 0.35, hpPerLevel: 0.2,
+  levelCost: 15, levelCostGrowth: 1.35, xp: 80, xpGrowth: 1.5, starters: ['lyra', 'eldric'] });
+// hp, attack, defense, interval (s), range, crit chance, crit damage. melee heroes stand on the ground.
+const HEROES = Object.freeze({
+  roland: { name: 'Roland', role: 'Knight', color: '#b9c2d0', about: 'Holds the line and takes hits.', cost: 60,
+    hp: 220, attack: 14, defense: 40, interval: 1, range: 45, crit: 0.1, critDamage: 1.5, melee: true,
+    skill: { name: 'Heavy Strike', type: 'damage', cooldown: 6, power: 3 } },
+  lyra: { name: 'Lyra', role: 'Archer', color: '#2e7d4f', about: 'Fast, long-range arrows.', cost: 0,
+    hp: 90, attack: 8, defense: 5, interval: 0.7, range: 430, crit: 0.2, critDamage: 1.8, flight: 600,
+    skill: { name: 'Precision Shot', type: 'damage', cooldown: 7, power: 4 } },
+  eldric: { magic: true, name: 'Eldric', role: 'Mage', color: '#6a4bb0', about: 'Slow magic that hits groups.', cost: 0,
+    hp: 80, attack: 10, defense: 5, interval: 2, range: 380, crit: 0.05, critDamage: 1.5, flight: 350, splash: 60,
+    skill: { name: 'Arcane Blast (slows)', type: 'damage', cooldown: 9, power: 2.5, splash: 90, slow: 3 } },
+  seraphine: { magic: true, name: 'Seraphine', role: 'Priest', color: '#f1d98a', about: 'Heals the castle and Roland.', cost: 150,
+    hp: 100, attack: 4, defense: 10, interval: 1.4, range: 320, crit: 0.05, critDamage: 1.5, flight: 400,
+    skill: { name: 'Healing Light', type: 'heal', cooldown: 8, power: 6 } },
+  magnus: { name: 'Magnus', role: 'Engineer', color: '#c46a2b', about: 'Passive: castle takes 10% less damage.', cost: 300,
+    hp: 120, attack: 6, defense: 20, interval: 1.5, range: 300, crit: 0.05, critDamage: 1.5, flight: 400,
+    passive: { castleGuard: 0.1 },
+    skill: { name: 'Reinforce', type: 'guard', cooldown: 14, power: 0.4, duration: 5 } },
+});
+// One line per wave as type:count. Bosses come last so they arrive after their escort.
+const WAVE_LIST = ['goblin:4', 'goblin:6', 'goblin:4 skeleton:3', 'goblin:4 wolf:4', 'skeleton:5 orc:2',
+  'goblin:6 orc:1 darkmage:2', 'wolf:9', 'skeleton:5 orc:3', 'goblin:6 wyvern:4', 'goblin:4 king:1',
+  'skeleton:6 darkmage:3', 'goblin:8 troll:2', 'wolf:5 wyvern:6', 'orc:5 darkmage:3', 'skeleton:4 golemlord:1',
+  'skeleton:6 golem:2', 'wolf:8 troll:3', 'wyvern:7 darkmage:4', 'orc:4 troll:2 golem:2', 'skeleton:4 dragon:1'];
+const RUSH = [7, 13, 17]; // special waves: bigger, faster groups
+const WAVES = Object.freeze(WAVE_LIST.map((line, i) => ({
+  enemies: Object.fromEntries(line.split(' ').map((e) => [e.split(':')[0], Number(e.split(':')[1])])),
+  groupSize: RUSH.includes(i + 1) ? 5 : 3, spawnGap: RUSH.includes(i + 1) ? 0.3 : 0.6, groupGap: 2.5,
+})));
+
+// cost builds level 1; upgrades start at half that. Towers stand behind the road and are not attacked.
+const STRUCTURE_RULES = Object.freeze({ maxLevel: 10, growth: 1.4, damagePerLevel: 0.3, rangePerLevel: 6, slowPerLevel: 0.02 });
+const STRUCTURES = Object.freeze({
+  wall: { name: 'Castle Wall', type: 'wall', about: 'Absorbs ground attacks. Flyers pass over. Repairs each wave.', cost: 60, unlockWave: 2, health: 80, color: '#77706a', stoneFrom: 5, stone: 3 },
+  arrowtower: { name: 'Archer Tower', type: 'tower', about: 'Single-target arrows. Lyra adds 15% damage.', cost: 80, unlockWave: 3, x: 125, color: '#8a5a32',
+    damage: 5, range: 250, interval: 1, flight: 550, air: true, hero: 'lyra', bonus: 0.15 },
+  cannon: { name: 'Cannon Tower', type: 'tower', about: 'Explosive shots. Cannot hit flyers.', cost: 200, unlockWave: 6, x: 170, color: '#333a45',
+    damage: 14, range: 240, interval: 3, flight: 300, splash: 55, air: false },
+  frost: { name: 'Frost Tower', type: 'tower', about: 'Slows enemies. Bosses recover twice as fast.', cost: 250, unlockWave: 8, x: 215, color: '#7fd4ee',
+    damage: 2, range: 240, interval: 1.8, flight: 450, air: true, magic: true, slow: 0.35, duration: 2 },
+  magetower: { name: 'Mage Tower', type: 'tower', about: 'Magic bolts that ignore armor. Eldric adds 20% damage.', cost: 350, unlockWave: 11, x: 260, color: '#7a4fc0',
+    damage: 16, range: 300, interval: 1.6, flight: 450, air: true, magic: true, hero: 'eldric', bonus: 0.2 },
+});
+
+const ECONOMY = Object.freeze({
+  resources: { gold: { name: 'Gold', icon: '🪙' }, wood: { name: 'Wood', icon: '🪵' }, stone: { name: 'Stone', icon: '🪨' }, crystals: { name: 'Crystals', icon: '💎' } },
+  cap: 1e12, ledgerSize: 50,
+  // Wave rewards are paid the first time each wave is cleared.
+  waveGold: { base: 5, perWave: 2 }, waveWood: 2, waveStone: 1, bossCrystals: 1,
+});
+
+// Each source yields `amount` every `interval` seconds once its wave is reached. Storage holds capHours of production.
+const IDLE = Object.freeze({
+  capHours: 8, maxAheadHours: 48, perLevel: 0.25, welcomeAfter: 300,
+  sources: {
+    taxes: { name: 'Village taxes', resource: 'gold', amount: 1, interval: 120, unlockWave: 2 },
+    lumber: { name: 'Lumber camp', resource: 'wood', amount: 1, interval: 3600, unlockWave: 4 },
+    quarry: { name: 'Quarry', resource: 'stone', amount: 1, interval: 7200, unlockWave: 8 },
+    mine: { name: 'Crystal vein', resource: 'crystals', amount: 1, interval: 28800, unlockWave: 15 },
+  },
+});
+
+// level is the strength of a region's first stage, on the same scale as the defense waves.
+const REGIONS = Object.freeze([
+  { key: 'greenwood', name: 'Greenwood Kingdom', about: 'Forests and grasslands', level: 1, sky: '#a9d3e8', ground: '#7fa650', mobs: ['goblin', 'skeleton', 'wolf', 'orc'], boss: 'king' },
+  { key: 'frostfall', name: 'Frostfall', about: 'Frozen mountains', level: 5, sky: '#cfe3f0', ground: '#e8f0f5', mobs: ['icewolf', 'skeleton', 'frostorc', 'yeti'], boss: 'frostgiant' },
+  { key: 'ashen', name: 'Ashen Lands', about: 'Volcanic ruins', level: 9, sky: '#d99a7a', ground: '#5b4038', mobs: ['hound', 'imp', 'orc', 'cinder'], boss: 'titan' },
+  { key: 'shadow', name: 'Shadowveil', about: 'Haunted ruins', level: 12, sky: '#6d6488', ground: '#3d4a3f', mobs: ['boneknight', 'necromancer', 'wraith', 'boneknight'], boss: 'lich' },
+  { key: 'dragon', name: "Dragon's Reach", about: 'Dragon territory', level: 15, sky: '#c9a9a0', ground: '#6f5b4a', mobs: ['drake', 'cinder', 'troll', 'golem'], boss: 'dragon' },
+]);
+// Five stages per region, three waves each; the fifth ends with the boss.
+const STAGES = Object.freeze(REGIONS.flatMap((r) => [1, 2, 3, 4, 5].map((n) => {
+  const [a, b, c, d] = r.mobs, boss = n === 5;
+  const waves = [{ [a]: 3 + n }, { [b]: 2 + Math.ceil(n / 2), [a]: n },
+    boss ? { [c]: 2, [r.boss]: 1 } : n > 2 ? { [c]: n - 1, [d]: 1 } : { [c]: n, [a]: 3 }];
+  return { id: `${r.key}-${n}`, region: r.key, number: n, name: boss ? `${r.name}: Boss` : `${r.name} ${n}`, boss,
+    level: r.level + n - 1, sky: r.sky, ground: r.ground,
+    waves: waves.map((enemies) => ({ enemies, groupSize: 3, spawnGap: 0.6, groupGap: 2.5 })) };
+})));
+
+// Item stats are fractions (0.1 = 10%) except defense and regen (health per second).
+const RARITY = Object.freeze({
+  common: { name: 'Common', color: 'var(--silver)', max: 5, cost: 20, sell: 15, rank: 1 },
+  rare: { name: 'Rare', color: 'var(--emerald)', max: 8, cost: 35, sell: 40, rank: 2 },
+  epic: { name: 'Epic', color: 'var(--blue)', max: 10, cost: 60, sell: 100, rank: 3 },
+  legendary: { name: 'Legendary', color: 'var(--gold)', max: 12, cost: 100, sell: 250, rank: 4 },
+});
+const GEAR = Object.freeze({ slots: ['weapon', 'armor', 'accessory'], perLevel: 0.1, capacity: 100, replayChance: 0.2, reductionCap: 0.6 });
+// classes: omitted means any hero.
+const item = (name, slot, rarity, stats, more = {}) => ({ name, slot, rarity, stats, ...more });
+const ITEMS = Object.freeze({
+  sword: item('Iron Sword', 'weapon', 'common', { attack: 0.08 }, { classes: ['roland', 'magnus'] }),
+  bow: item('Ash Bow', 'weapon', 'rare', { attack: 0.12, speed: 0.05 }, { classes: ['lyra'], set: 'ranger' }),
+  staff: item('Ember Staff', 'weapon', 'rare', { attack: 0.14, skill: 0.08 }, { classes: ['eldric', 'seraphine'] }),
+  dagger: item('Hunting Knife', 'weapon', 'common', { crit: 0.05 }),
+  kingsblade: item('Kingsblade', 'weapon', 'legendary', { attack: 0.3, crit: 0.08, critDamage: 0.3 }),
+  leathers: item('Ranger Leathers', 'armor', 'rare', { hp: 0.1, speed: 0.06 }, { set: 'ranger' }),
+  tunic: item('Padded Tunic', 'armor', 'common', { hp: 0.1, defense: 5 }),
+  plate: item('Guardian Plate', 'armor', 'epic', { hp: 0.25, defense: 20, reduction: 0.1 }, { classes: ['roland', 'magnus'], set: 'guardian' }),
+  robe: item('Frost Robe', 'armor', 'epic', { hp: 0.12, resist: 0.2, skill: 0.15 }, { classes: ['eldric', 'seraphine'] }),
+  charm: item('Lucky Charm', 'accessory', 'common', { crit: 0.03, critDamage: 0.1 }),
+  emblem: item('Guardian Emblem', 'accessory', 'rare', { hp: 0.1, regen: 2 }, { set: 'guardian' }),
+  tome: item('Ancient Tome', 'accessory', 'epic', { skill: 0.2, critDamage: 0.2 }),
+  dragonheart: item('Dragon Heart', 'accessory', 'legendary', { attack: 0.15, skill: 0.25, regen: 4 }),
+});
+const SETS = Object.freeze({
+  ranger: { name: 'Ranger', pieces: 2, stats: { attack: 0.1 } },
+  guardian: { name: 'Guardian', pieces: 2, stats: { hp: 0.15, defense: 10 } },
+});
+// First clears are guaranteed: stages 1–4 cycle this list, bosses give their region's prize.
+const DROPS = Object.freeze({
+  stage: ['charm', 'tunic', 'sword', 'bow', 'dagger', 'leathers', 'emblem', 'staff'],
+  boss: { greenwood: 'plate', frostfall: 'robe', ashen: 'tome', shadow: 'kingsblade', dragon: 'dragonheart' },
+  replay: ['sword', 'tunic', 'charm', 'dagger', 'bow', 'leathers', 'emblem', 'staff'],
+});
+// Platform-free services: logging, events, game state.
+function createLogger(debug, sink = console) {
+  const write = (level, msg, data) => sink[level](`[IKD:${level}] ${msg}`, data ?? '');
+  return {
+    debug: (m, d) => debug && write('debug', m, d),
+    info: (m, d) => write('info', m, d),
+    warn: (m, d) => write('warn', m, d),
+    error: (m, d) => write('error', m, d),
+  };
+}
+
+function createBus(log) {
+  const map = new Map();
+  return {
+    on(name, fn) {
+      if (!map.has(name)) map.set(name, new Set());
+      map.get(name).add(fn);
+      return () => map.get(name).delete(fn);
+    },
+    emit(name, payload) {
+      for (const fn of map.get(name) ?? []) {
+        try { fn(payload); } catch (e) { log.error(`Listener for "${name}" failed`, e.message); }
+      }
+    },
+  };
+}
+
+const TRANSITIONS = Object.freeze({
+  initializing: ['menu'],
+  menu: ['loading'],
+  loading: ['playing', 'menu'],
+  playing: ['paused', 'victory', 'defeat'],
+  paused: ['playing', 'menu'],
+  victory: ['loading', 'menu'],
+  defeat: ['loading', 'menu'],
+});
+
+function createStateMachine(bus, log) {
+  let current = 'initializing';
+  return {
+    get current() { return current; },
+    go(next) {
+      if (!TRANSITIONS[current].includes(next)) {
+        log.warn(`Rejected transition ${current} -> ${next}`);
+        return false;
+      }
+      const from = current;
+      current = next;
+      log.info(`State ${from} -> ${next}`);
+      bus.emit('state', { from, to: next });
+      return true;
+    },
+  };
+}
+// The only code that changes resource balances. `p` is the progress object.
+
+const valid = (r, n) => Object.hasOwn(ECONOMY.resources, r) && Number.isSafeInteger(n) && n > 0;
+const balance = (p, r) => p[r] ?? 0;
+const canAfford = (p, cost) => Object.entries(cost).every(([r, n]) => valid(r, n) && balance(p, r) >= n);
+const priceText = (cost) => Object.entries(cost).map(([r, n]) => `${n} ${ECONOMY.resources[r].name.toLowerCase()}`).join(' + ');
+const bankText = (p, keys = Object.keys(ECONOMY.resources)) => keys
+  .filter((r) => r === 'gold' || balance(p, r) > 0)
+  .map((r) => `${ECONOMY.resources[r].icon} ${balance(p, r)}`).join('  ');
+
+// Repeats of the same kind (every goblin kill) merge, so purchases are not pushed out of the history.
+function record(p, resource, amount, type, source) {
+  const last = p.ledger.at(-1);
+  if (amount > 0 && last && last.amount > 0 && last.resource === resource && last.type === type && last.source === source) {
+    last.amount += amount;
+    last.time = Date.now();
+    return;
+  }
+  p.ledger.push({ id: p.txNext++, resource, amount, type, source, time: Date.now() });
+  if (p.ledger.length > ECONOMY.ledgerSize) p.ledger.shift();
+}
+function add(p, resource, amount, type, source) {
+  if (!valid(resource, amount)) return false;
+  const gained = Math.min(amount, ECONOMY.cap - balance(p, resource));
+  if (gained <= 0) return false;
+  p[resource] = balance(p, resource) + gained;
+  record(p, resource, gained, type, source);
+  return true;
+}
+// All or nothing: a price in several resources is checked in full before any is taken.
+function spend(p, cost, type, source) {
+  if (!canAfford(p, cost)) return false;
+  for (const [r, n] of Object.entries(cost)) {
+    p[r] -= n;
+    record(p, r, -n, type, source);
+  }
+  return true;
+}
+// Campaign stages and rewards. Unlocks are worked out from completed stages, so they cannot drift.
+
+const stageById = (id) => STAGES.find((s) => s.id === id);
+const isUnlocked = (p, id) => {
+  const i = STAGES.findIndex((s) => s.id === id);
+  return i === 0 || (i > 0 && !!p.campaign.done[STAGES[i - 1].id]);
+};
+const regionDone = (p, key) => STAGES.filter((s) => s.region === key && p.campaign.done[s.id]).length;
+function stageReward(stage, first) {
+  if (!first) return { gold: 10 + 4 * stage.level };
+  return { gold: (40 + 15 * stage.level) * (stage.boss ? 2 : 1), wood: 2, stone: 1, ...(stage.boss ? { crystals: 1 } : {}) };
+}
+function completeStage(p, id, health) {
+  const stage = stageById(id), old = p.campaign.done[id];
+  const reward = stageReward(stage, !old);
+  for (const [r, n] of Object.entries(reward)) add(p, r, n, stage.boss ? 'boss' : 'stage', id);
+  p.campaign.done[id] = { clears: (old?.clears ?? 0) + 1, best: Math.max(old?.best ?? 0, health) };
+  return reward;
+}
+// Items and their bonuses. An item is one record with one `hero` field, so it cannot be worn twice.
+
+const find = (p, uid) => p.items.find((i) => i.uid === uid);
+const itemStats = (it) => Object.fromEntries(Object.entries(ITEMS[it.id].stats)
+  .map(([k, v]) => [k, v * (1 + GEAR.perLevel * (it.level - 1))]));
+function gearBonus(p, heroId) {
+  const total = {}, sets = {};
+  const plus = (stats) => { for (const [k, v] of Object.entries(stats)) total[k] = (total[k] ?? 0) + v; };
+  for (const it of p.items) {
+    if (it.hero !== heroId) continue;
+    plus(itemStats(it));
+    const set = ITEMS[it.id].set;
+    if (set) sets[set] = (sets[set] ?? 0) + 1;
+  }
+  for (const [key, n] of Object.entries(sets)) if (n >= SETS[key].pieces) plus(SETS[key].stats);
+  return total;
+}
+const canEquip = (p, uid, heroId) => {
+  const it = find(p, uid);
+  return !!it && !!p.heroes[heroId] && (ITEMS[it.id].classes?.includes(heroId) ?? true);
+};
+function equip(p, uid, heroId) {
+  if (!canEquip(p, uid, heroId)) return false;
+  const it = find(p, uid);
+  for (const other of p.items) if (other.hero === heroId && ITEMS[other.id].slot === ITEMS[it.id].slot) other.hero = null;
+  it.hero = heroId;
+  return true;
+}
+function unequip(p, uid) {
+  const it = find(p, uid);
+  if (!it?.hero) return false;
+  it.hero = null;
+  return true;
+}
+const itemCost = (it) => Math.round(RARITY[ITEMS[it.id].rarity].cost * (1 + 0.5 * (it.level - 1)));
+function upgradeItem(p, uid) {
+  const it = find(p, uid);
+  if (!it || it.level >= RARITY[ITEMS[it.id].rarity].max) return false;
+  if (!spend(p, { gold: itemCost(it) }, 'upgrade', it.id)) return false;
+  it.level++;
+  return true;
+}
+// Equipped items must be taken off before they can be sold.
+function sellItem(p, uid) {
+  const it = find(p, uid);
+  if (!it || it.hero) return false;
+  p.items = p.items.filter((i) => i !== it);
+  add(p, 'gold', RARITY[ITEMS[it.id].rarity].sell, 'sale', it.id);
+  return true;
+}
+function grantItem(p, id) {
+  if (p.items.length >= GEAR.capacity) {
+    add(p, 'gold', RARITY[ITEMS[id].rarity].sell, 'sale', id);
+    return null;
+  }
+  const it = { uid: p.itemNext++, id, level: 1, hero: null };
+  p.items.push(it);
+  return it;
+}
+function stageDrop(p, stage, first, rng) {
+  if (first && stage.boss) return grantItem(p, DROPS.boss[stage.region]);
+  if (first) return grantItem(p, DROPS.stage[STAGES.filter((s) => !s.boss).findIndex((s) => s.id === stage.id) % DROPS.stage.length]);
+  if (rng() >= GEAR.replayChance) return null;
+  return grantItem(p, DROPS.replay[Math.floor(rng() * DROPS.replay.length) % DROPS.replay.length]);
+}
+// Hero rules shared by menus, saving and battle. `p` is the progress object.
+const R = HERO_RULES;
+
+const stats = (id, level) => {
+  const h = HEROES[id], n = level - 1;
+  return { ...h, hp: Math.round(h.hp * (1 + R.hpPerLevel * n)), attack: h.attack * (1 + R.attackPerLevel * n),
+    defense: h.defense + 2 * n };
+};
+const levelCost = (level) => Math.round(R.levelCost * R.levelCostGrowth ** (level - 1));
+const xpNeed = (level) => Math.round(R.xp * R.xpGrowth ** (level - 1));
+function recruit(p, id) {
+  if (!HEROES[id] || p.heroes[id]) return false;
+  if (HEROES[id].cost && !spend(p, { gold: HEROES[id].cost }, 'recruit', id)) return false;
+  p.heroes[id] = { level: 1, xp: 0 };
+  return true;
+}
+function levelUp(p, id) {
+  const h = p.heroes[id];
+  if (!h || h.level >= R.levelCap) return false;
+  if (!spend(p, { gold: levelCost(h.level) }, 'upgrade', id)) return false;
+  h.level++;
+  h.xp = 0;
+  return true;
+}
+function gainXp(hero, amount) {
+  let levelled = false;
+  hero.xp += amount;
+  while (hero.level < R.levelCap && hero.xp >= xpNeed(hero.level)) {
+    hero.xp -= xpNeed(hero.level++);
+    levelled = true;
+  }
+  if (hero.level >= R.levelCap) hero.xp = 0;
+  return levelled;
+}
+function toggle(p, id) {
+  const i = p.formation.indexOf(id);
+  if (i >= 0) {
+    if (p.formation.length === 1) return false;
+    p.formation.splice(i, 1);
+  } else {
+    if (!p.heroes[id] || p.formation.length >= R.slots + (p.levels.capacity ?? 0)) return false;
+    p.formation.push(id);
+  }
+  return true;
+}
+// Defensive structure rules shared by menus and battle. `p` is the progress object.
+
+function towerStats(id, level, formation = []) {
+  const d = STRUCTURES[id], n = level - 1;
+  const synergy = formation.includes(d.hero) ? 1 + d.bonus : 1;
+  return { ...d,
+    damage: (d.damage ?? 0) * (1 + STRUCTURE_RULES.damagePerLevel * n) * synergy,
+    range: (d.range ?? 0) + STRUCTURE_RULES.rangePerLevel * n,
+    slow: d.slow ? d.slow + STRUCTURE_RULES.slowPerLevel * n : 0,
+    health: Math.round((d.health ?? 0) * (1 + 0.5 * n)) };
+}
+const towerCost = (id, level) => (level ? Math.round((STRUCTURES[id].cost / 2) * STRUCTURE_RULES.growth ** (level - 1)) : STRUCTURES[id].cost);
+function structurePrice(id, level) {
+  const d = STRUCTURES[id], cost = { gold: towerCost(id, level) };
+  if (d.stoneFrom && level >= d.stoneFrom) cost.stone = d.stone;
+  return cost;
+}
+function buyStructure(p, id) {
+  const level = p.structures[id] ?? 0;
+  if (!STRUCTURES[id] || level >= STRUCTURE_RULES.maxLevel) return false;
+  if (!level && p.best < STRUCTURES[id].unlockWave) return false;
+  if (!spend(p, structurePrice(id, level), level ? 'upgrade' : 'purchase', id)) return false;
+  p.structures[id] = level + 1;
+  return true;
+}
+// Upgrades and research. Bonuses are worked out from saved levels each time, so they can never stack twice.
+
+const upgradeLevel = (p, id) => p.levels[id] ?? 0;
+const upgradeBonus = (p, stat) => Object.entries(UPGRADES)
+  .reduce((sum, [id, u]) => (u.stat === stat ? sum + u.per * upgradeLevel(p, id) : sum), 0);
+function upgradePrice(p, id) {
+  const u = UPGRADES[id], n = upgradeLevel(p, id);
+  const price = { gold: Math.round(u.base * (1 + 0.5 * n + 0.1 * n * n)) };
+  if (RESEARCH.includes(u.group) && n >= 2) price.wood = 1;
+  if (id === 'mastery') price.crystals = 1;
+  return price;
+}
+function lockReason(p, id) {
+  const [need, level] = Object.entries(UPGRADES[id].needs ?? {})[0] ?? [];
+  return need && upgradeLevel(p, need) < level ? `Requires ${UPGRADES[need].name} level ${level}` : '';
+}
+function buyUpgrade(p, id) {
+  const u = UPGRADES[id];
+  if (!u || upgradeLevel(p, id) >= u.max || lockReason(p, id)) return false;
+  if (!spend(p, upgradePrice(p, id), 'upgrade', id)) return false;
+  p.levels[id] = upgradeLevel(p, id) + 1;
+  return true;
+}
+function heroStats(p, id, level = p.heroes[id]?.level ?? 1) {
+  const s = stats(id, level), b = (k) => upgradeBonus(p, k), lyra = id === 'lyra';
+  // Order: base and level, then upgrades and research, then equipment. Each layer applies once.
+  const g = gearBonus(p, id), gear = (k) => g[k] ?? 0, cap = GEAR.reductionCap;
+  const out = { ...s,
+    attack: s.attack * (1 + b('attack')) * (s.magic ? 1 : 1 + b('physical')) * (lyra ? 1 + b('archerDamage') : 1),
+    hp: Math.round(s.hp * (1 + b('heroHp'))), defense: s.defense + b('defense'),
+    interval: s.interval / (1 + b('heroSpeed')) / (s.melee ? 1 : 1 + b('rangedSpeed')) / (lyra ? 1 + b('archerSpeed') : 1),
+    crit: Math.min(1, s.crit + b('crit')), critDamage: s.critDamage + b('critDamage'),
+    skill: { ...s.skill, power: s.skill.power * (1 + b('skill')) } };
+  out.attack *= 1 + gear('attack');
+  out.hp = Math.round(out.hp * (1 + gear('hp')));
+  out.defense += gear('defense');
+  out.interval /= 1 + gear('speed');
+  out.crit = Math.min(1, out.crit + gear('crit'));
+  out.critDamage += gear('critDamage');
+  out.skill.power *= 1 + gear('skill');
+  if (s.skill.type === 'guard') out.skill.power = Math.min(0.8, out.skill.power);
+  return { ...out, reduction: Math.min(cap, gear('reduction')), resist: Math.min(cap, gear('resist')), regen: gear('regen') };
+}
+function defenseStats(p, id, level = p.structures[id] ?? 1) {
+  const s = towerStats(id, level, p.formation), b = (k) => upgradeBonus(p, k), archer = id === 'arrowtower';
+  return { ...s,
+    damage: s.damage * (1 + b('towerDamage')) * (s.magic ? 1 : 1 + b('physical')) * (archer ? 1 + b('archerDamage') : 1),
+    range: s.range + b('towerRange'),
+    interval: s.interval / (1 + b('towerSpeed')) / (1 + b('rangedSpeed')) / (archer ? 1 + b('archerSpeed') : 1),
+    splash: s.splash ? Math.round(s.splash * (1 + b('blast'))) : 0, flight: s.flight * (1 + b('projectile')),
+    slow: s.slow ? Math.min(0.8, s.slow + b('chill')) : 0, health: Math.round(s.health * (1 + b('wallPct'))) };
+}
+// Idle production. Time is the device clock (Date.now); it can be changed by the player, so this is not cheat-proof.
+// Open or closed, production goes through accrue() into `p.idle.pending`, so no time is counted twice.
+
+// Future buildings pass their level here; each level above 1 adds `perLevel`.
+function perHour(p, id, buildingLevel = 1) {
+  const s = IDLE.sources[id];
+  if (p.best < s.unlockWave) return 0;
+  return (3600 / s.interval) * s.amount * (1 + IDLE.perLevel * (buildingLevel - 1)) * (1 + upgradeBonus(p, 'production'));
+}
+function accrue(p, now) {
+  const idle = p.idle, cap = IDLE.capHours * 3600, none = { elapsed: 0, eligible: 0 };
+  if (!Number.isFinite(now) || now <= 0) return none;
+  // Missing, or absurdly far in the future: restart the clock without paying.
+  if (!idle.last || idle.last - now > IDLE.maxAheadHours * 3600e3) { idle.last = now; return none; }
+  const elapsed = Math.floor((now - idle.last) / 1000);
+  if (elapsed <= 0) return none; // clock moved back: wait until it passes the saved time
+  const eligible = Math.max(0, Math.min(elapsed, cap - idle.seconds));
+  idle.last += elapsed * 1000;
+  idle.away += elapsed;
+  idle.seconds += eligible;
+  for (const [id, s] of Object.entries(IDLE.sources)) {
+    const made = (idle.carry[id] ?? 0) + (perHour(p, id) * eligible) / 3600;
+    const whole = Math.floor(made + 1e-9);
+    idle.carry[id] = Math.max(0, made - whole);
+    if (whole) idle.pending[s.resource] = (idle.pending[s.resource] ?? 0) + whole;
+  }
+  return { elapsed, eligible };
+}
+function collect(p) {
+  const got = p.idle.pending;
+  if (!Object.keys(got).length) return null;
+  for (const [r, n] of Object.entries(got)) add(p, r, n, 'idle', 'storehouse');
+  Object.assign(p.idle, { seconds: 0, away: 0, pending: {} });
+  return got;
+}
+
+// Add one function per old version: MIGRATIONS[1] turns v1 data into v2.
+const MIGRATIONS = {
+  1: (old) => old, // v2 added upgrade levels; sanitize fills them in
+  8: (old) => old, // v9 added equipment; sanitize fills it in
+  7: (old) => old, // v8 added the campaign; sanitize fills it in
+  6: (old) => old, // v7 added idle production; with no timestamp, nothing is paid for the past
+  5: (old) => old, // v6 added upgrades and research; sanitize fills them in
+  4: (old) => old, // v5 added resources and the transaction history
+  3: (old) => old, // v4 added structures; sanitize fills them in
+  2: (old) => { // the v2 Archer and Mage upgrades become Lyra and Eldric levels
+    const l = old.progress?.levels ?? {};
+    const level = (n) => ({ level: Number.isInteger(n) ? Math.min(n + 1, HERO_RULES.levelCap) : 1, xp: 0 });
+    return { ...old, progress: { ...old.progress,
+      heroes: { lyra: level(l.archer), eldric: level(l.mage) }, formation: ['lyra', 'eldric'] } };
+  },
+};
+
+const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const int = (v, min, max, fallback) => (Number.isInteger(v) && v >= min && v <= max ? v : fallback);
+
+const defaults = () => ({
+  version: CONFIG.saveVersion,
+  settings: { ...CONFIG.defaultSettings },
+  progress: structuredClone(CONFIG.initialProgress),
+});
+
+function heroData(p) {
+  const heroes = {};
+  for (const id of Object.keys(HEROES)) {
+    const h = p.heroes?.[id];
+    if (!isObject(h) && !HERO_RULES.starters.includes(id)) continue;
+    heroes[id] = { level: int(h?.level, 1, HERO_RULES.levelCap, 1), xp: int(h?.xp, 0, 1e12, 0) };
+  }
+  const picked = Array.isArray(p.formation) ? p.formation : [];
+  const formation = [...new Set(picked)].filter((id) => Object.hasOwn(heroes, id)).slice(0, HERO_RULES.slots + (p.levels?.capacity === 1 ? 1 : 0));
+  return { heroes, formation: formation.length ? formation : ['lyra'] };
+}
+
+const structureData = (s) => Object.fromEntries(Object.keys(STRUCTURES)
+  .filter((id) => int(s?.[id], 1, STRUCTURE_RULES.maxLevel, 0))
+  .map((id) => [id, s[id]]));
+
+function economyData(p) {
+  const amount = (v) => int(v, 0, ECONOMY.cap, 0);
+  const ledger = (Array.isArray(p.ledger) ? p.ledger : [])
+    .filter((t) => isObject(t) && Number.isInteger(t.id) && Number.isInteger(t.amount) && Object.hasOwn(ECONOMY.resources, t.resource))
+    .slice(-ECONOMY.ledgerSize);
+  return { gold: amount(p.gold), wood: amount(p.wood), stone: amount(p.stone), crystals: amount(p.crystals),
+    rewarded: int(p.rewarded, 0, 20, 0), ledger,
+    txNext: Math.max(int(p.txNext, 1, ECONOMY.cap, 1), ...ledger.map((t) => t.id + 1)) };
+}
+
+function idleData(i) {
+  const cap = IDLE.capHours * 3600, big = Number.MAX_SAFE_INTEGER;
+  const pick = (from, keys, ok) => Object.fromEntries(keys.filter((k) => ok(from?.[k])).map((k) => [k, from[k]]));
+  return { last: int(i?.last, 0, big, 0), seconds: int(i?.seconds, 0, cap, 0), away: int(i?.away, 0, big, 0),
+    pending: pick(i?.pending, Object.keys(ECONOMY.resources), (n) => int(n, 1, 1e6, 0) > 0),
+    carry: pick(i?.carry, Object.keys(IDLE.sources), (n) => Number.isFinite(n) && n >= 0 && n < 1) };
+}
+
+const campaignData = (c) => ({ done: Object.fromEntries(STAGES
+  .filter((s) => int(c?.done?.[s.id]?.clears, 1, 1e9, 0))
+  .map((s) => [s.id, { clears: c.done[s.id].clears, best: int(c.done[s.id].best, 0, 100, 0) }])) });
+
+// Unknown items are dropped; a second item in one hero slot is taken off.
+function itemData(p) {
+  const uids = new Set(), worn = new Set(), items = [];
+  for (const it of Array.isArray(p.items) ? p.items : []) {
+    if (!isObject(it) || !Object.hasOwn(ITEMS, it.id) || !int(it.uid, 1, 1e12, 0) || uids.has(it.uid) || items.length >= GEAR.capacity) continue;
+    uids.add(it.uid);
+    const def = ITEMS[it.id], key = `${it.hero}:${def.slot}`;
+    const ok = Object.hasOwn(HEROES, it.hero) && (def.classes?.includes(it.hero) ?? true) && !worn.has(key);
+    if (ok) worn.add(key);
+    items.push({ uid: it.uid, id: it.id, level: int(it.level, 1, RARITY[def.rarity].max, 1), hero: ok ? it.hero : null });
+  }
+  return { items, itemNext: Math.max(int(p.itemNext, 1, 1e12, 1), ...items.map((i) => i.uid + 1)) };
+}
+
+function sanitize(raw) {
+  const d = defaults();
+  const s = isObject(raw.settings) ? raw.settings : {};
+  const p = isObject(raw.progress) ? raw.progress : {};
+  return {
+    version: CONFIG.saveVersion,
+    settings: {
+      music: int(s.music, 0, 100, d.settings.music),
+      sfx: int(s.sfx, 0, 100, d.settings.sfx),
+      master: int(s.master, 0, 100, d.settings.master),
+      musicOn: s.musicOn !== false,
+      sfxOn: s.sfxOn !== false,
+      quality: ['low', 'medium', 'high'].includes(s.quality) ? s.quality : d.settings.quality,
+      speed: CONFIG.speeds.includes(s.speed) ? s.speed : d.settings.speed,
+    },
+    progress: {
+      ...economyData(p),
+      idle: idleData(p.idle),
+      campaign: campaignData(p.campaign),
+      ...itemData(p),
+      wave: int(p.wave, 1, 20, d.progress.wave),
+      ...heroData(p),
+      structures: structureData(p.structures),
+      best: Math.max(int(p.best, 1, 20, 1), int(p.wave, 1, 20, 1)),
+      levels: Object.fromEntries(Object.entries(UPGRADES)
+        .map(([id, u]) => [id, Math.min(int(p.levels?.[id], 0, 1e6, 0), u.max)])),
+    },
+  };
+}
+
+function createSaveStore(storage, log) {
+  let writable = true;
+  const write = (data) => {
+    if (!writable) return false;
+    try {
+      storage.setItem(CONFIG.saveKey, JSON.stringify(data));
+      log.debug('Save written');
+      return true;
+    } catch (e) {
+      log.error('Save failed', e.name);
+      return false;
+    }
+  };
+  function load() {
+    writable = true;
+    let text;
+    try { text = storage.getItem(CONFIG.saveKey); }
+    catch (e) {
+      writable = false; // never overwrite a save we could not read
+      log.error('Storage unavailable', e.name);
+      return { data: defaults(), status: 'unavailable' };
+    }
+    if (text === null) { log.info('No save found'); return { data: defaults(), status: 'new' }; }
+    try {
+      let raw = JSON.parse(text);
+      if (!isObject(raw) || !Number.isInteger(raw.version) || raw.version < 1) throw new Error('shape');
+      if (raw.version > CONFIG.saveVersion) {
+        writable = false;
+        log.warn('Save is from a newer version; leaving it untouched');
+        return { data: defaults(), status: 'newer' };
+      }
+      while (raw.version < CONFIG.saveVersion) {
+        raw = { ...MIGRATIONS[raw.version](raw), version: raw.version + 1 };
+      }
+      log.info('Save loaded');
+      return { data: sanitize(raw), status: 'loaded' };
+    } catch {
+      log.warn('Save is corrupted; using defaults');
+      try { storage.setItem(CONFIG.saveKey + '.bak', text); }
+      catch { writable = false; }
+      return { data: defaults(), status: 'corrupted' };
+    }
+  }
+  // The backup of a damaged save is old progress too, so a reset removes it.
+  function dropBackup() {
+    try { storage.removeItem(CONFIG.saveKey + '.bak'); }
+    catch (e) { log.warn('Backup not removed', e.name); }
+  }
+  return { load, write, dropBackup };
+}
+// Combat rules only: no DOM, no storage. `p` is the progress object, changed in place.
+
+const LAST_WAVE = WAVES.length;
+const cost = (p, k) => upgradePrice(p, k).gold;
+const maxHp = (p) => Math.round((100 + 40 * (p.levels.castle ?? 0)) * (1 + upgradeBonus(p, 'hpPct')));
+function createBattle(p, rng = Math.random, stageId = null) {
+  const stage = stageId ? stageById(stageId) : null;
+  let index = 0; // wave within a campaign stage
+  const b = { hp: 0, foes: [], shots: [], hits: [], queue: [], phase: 'prep', timer: 0, hurt: 0, guard: 0, guardPower: 0, events: [] };
+  // Sound and effects listen to these; they never affect the rules.
+  const emit = (name) => { if (b.events.length < 32) b.events.push(name); };
+  // Ground heroes block the road; the others stand on the wall.
+  b.heroes = p.formation.map((id, i) => ({ id, melee: !!HEROES[id].melee,
+    x: HEROES[id].melee ? 122 : 18 + i * 22, y: HEROES[id].melee ? 225 : 90, cool: 0, skillCool: 2, hp: 0 }));
+  const cooldown = {};
+  b.wall = { hp: 0, max: 0 };
+  const statsOf = (h) => heroStats(p, h.id);
+
+  function prepare(delay) {
+    const wave = stage ? stage.waves[index] : WAVES[p.wave - 1];
+    b.queue = Object.entries(wave.enemies).flatMap(([type, n]) => Array(n).fill(type));
+    Object.assign(b, { hp: maxHp(p), phase: 'prep', timer: delay, shots: [], guard: 0 });
+    for (const h of b.heroes) h.hp = statsOf(h).hp; // fallen heroes return each wave
+    const level = p.structures.wall;
+    b.wall.max = b.wall.hp = level ? defenseStats(p, 'wall').health : 0;
+  }
+  function spawn(type) {
+    const e = ENEMIES[type], n = stage ? stage.level + index - 1 : p.wave - 1, hp = e.hp * BATTLE.scale.hp ** n, reward = BATTLE.scale.gold ** n;
+    const f = { e, type, hp, max: hp, x: BATTLE.spawnX, y: e.flying ? 110 + rng() * 30 : e.boss ? 208 : 195 + rng() * 60,
+      damage: BATTLE.scale.damage ** n, gold: Math.round(e.gold * reward), xp: Math.round(e.xp * reward),
+      cool: e.interval, slow: 0, special: e.special?.every, swing: 0, flash: 0, dead: false };
+    b.foes.push(f);
+    if (e.boss) emit('bossIn');
+    if (e.boss) b.intro = { name: e.name, t: 3 };
+    return f;
+  }
+  function damageCastle(amount, ground) {
+    for (const h of b.heroes) amount *= 1 - (HEROES[h.id].passive?.castleGuard ?? 0);
+    amount *= 1 - Math.min(0.6, upgradeBonus(p, 'armor'));
+    if (b.guard > 0) amount *= 1 - b.guardPower;
+    if (ground) {
+      const absorbed = Math.min(b.wall.hp, amount);
+      b.wall.hp -= absorbed;
+      amount -= absorbed;
+    }
+    b.hp = Math.max(0, b.hp - amount);
+    b.hurt = 0.2;
+  }
+  const note = (x, y, text) => b.hits.push({ x, y, text, t: 0.6 });
+  function damageFoe(f, amount, magic, crit) {
+    if (f.dead) return;
+    amount *= 1 - ((magic ? f.e.resist : f.e.armor) ?? 0);
+    f.hp -= amount;
+    f.flash = 0.12;
+    note(f.x, f.y - f.e.size - 10, Math.round(amount));
+    if (crit) { b.hits.at(-1).crit = true; emit('crit'); }
+    if (f.hp > 0) return;
+    f.dead = true;
+    emit(f.e.boss ? 'bossDown' : 'death');
+    b.hits.push({ x: f.x, y: f.y, burst: f.e.size * (f.e.boss ? 3 : 1), color: f.e.color, t: 0.4 });
+    add(p, 'gold', Math.round(f.gold * (1 + upgradeBonus(p, 'gold'))), f.e.boss ? 'boss' : 'battle', f.type);
+    for (const h of b.heroes) if (gainXp(p.heroes[h.id], f.xp)) { note(h.x + 10, h.y - 20, 'Level up!'); emit('level'); }
+  }
+  function enemyTurn(f, dt) {
+    const e = f.e;
+    f.flash -= dt;
+    f.slow -= dt;
+    f.swing -= dt;
+    if (e.regen) f.hp = Math.min(f.max, f.hp + f.max * e.regen * dt);
+    const rate = f.slow > 0 ? 1 - f.slowPower : 1;
+    // Flyers ignore ground heroes. Ranged enemies keep their distance from the castle.
+    const blocker = e.flying ? null : b.heroes.find((h) => h.melee && h.hp > 0);
+    const stop = (blocker && !e.ranged ? blocker.x : BATTLE.castleX) + e.range;
+    if (f.x > stop) { f.x = Math.max(stop, f.x - e.speed * rate * dt); return; }
+    const hit = (hero, amount) => {
+      if (!hero) return damageCastle(amount, !e.flying);
+      const s = statsOf(hero);
+      hero.hp -= e.magic ? amount * (1 - s.resist) : (amount * (1 - s.reduction) * 100) / (100 + s.defense);
+    };
+    const attack = (amount) => {
+      emit(e.boss ? 'boss' : 'enemy');
+      hit(blocker, amount);
+      f.swing = 0.2;
+      if (e.ranged) b.hits.push({ x: f.x, y: f.y, to: blocker ?? { x: 80, y: 160 }, color: e.color, t: 0.2 });
+    };
+    if (e.special) {
+      // Bosses stop normal attacks while winding up their special.
+      f.special -= dt;
+      if (f.special <= 0) {
+        const amount = e.special.damage * f.damage;
+        if (e.special.kind === 'breath') {
+          emit('boss');
+          damageCastle(amount);
+          for (const h of b.heroes) if (h.melee && h.hp > 0) hit(h, amount);
+          b.hits.push({ x: f.x, y: f.y, fire: true, t: 0.6 });
+        } else attack(amount);
+        f.special = e.special.every;
+      }
+      if (f.special <= e.special.windup) return;
+    }
+    f.cool -= dt * rate;
+    if (f.cool <= 0) { attack(e.damage * f.damage); f.cool += e.interval; }
+  }
+  // Closest enemy to the castle within range.
+  function findTarget(x, range, air) {
+    let target = null;
+    for (const f of b.foes) {
+      if (!f.dead && (air || !f.e.flying) && f.x - x <= range && (!target || f.x < target.x)) target = f;
+    }
+    return target;
+  }
+  // Slows never add up: a stronger one replaces, an equal one refreshes, a weaker one is ignored.
+  function applySlow(f, power, duration) {
+    if (f.slow > 0 && f.slowPower > power) return;
+    f.slowPower = power;
+    f.slow = f.e.boss ? duration / 2 : duration;
+  }
+  function towers(dt) {
+    for (const id in p.structures) {
+      if (STRUCTURES[id].type !== 'tower') continue;
+      cooldown[id] = (cooldown[id] ?? 0) - dt;
+      if (cooldown[id] > 0) continue;
+      const s = defenseStats(p, id);
+      const target = findTarget(s.x, s.range, s.air);
+      if (!target) continue;
+      b.shots.push({ target, x: s.x, y: 135, damage: s.damage, color: s.color, flight: s.flight, splash: s.splash,
+        magic: s.magic, air: s.air, slowPower: s.slow, slow: s.duration, big: true });
+      cooldown[id] = s.interval;
+      emit('tower');
+    }
+  }
+  function strike(h, s, target, power, skill) {
+    const crit = rng() < s.crit ? s.critDamage : 1;
+    h.swing = 0.2;
+    emit(skill ? 'skill' : h.id === 'lyra' ? 'arrow' : 'hit');
+    const shot = { crit: crit > 1, target, x: h.x, y: h.y, damage: s.attack * power * crit, color: s.color,
+      magic: s.magic, flight: s.flight, splash: skill?.splash ?? s.splash, slow: skill?.slow, big: !!skill };
+    if (h.melee) damageFoe(target, shot.damage, shot.magic, shot.crit);
+    else b.shots.push(shot);
+  }
+  function act(h, dt) {
+    const s = statsOf(h), skill = s.skill;
+    h.cool -= dt;
+    h.swing -= dt;
+    h.skillCool -= dt;
+    if (h.melee && h.hp <= 0) return;
+    if (h.melee) h.hp = Math.min(s.hp, h.hp + s.regen * dt);
+    const target = findTarget(h.x, s.range, !h.melee);
+    if (h.skillCool <= 0) {
+      let used = false;
+      if (skill.type === 'damage' && target) { strike(h, s, target, skill.power, skill); used = true; }
+      const hurt = b.heroes.filter((a) => a.melee && a.hp > 0 && a.hp < statsOf(a).hp);
+      if (skill.type === 'heal' && (b.hp < maxHp(p) || hurt.length)) {
+        const amount = s.attack * skill.power;
+        b.hp = Math.min(maxHp(p), b.hp + amount);
+        for (const a of hurt) a.hp = Math.min(statsOf(a).hp, a.hp + amount);
+        note(60, 130, '+' + Math.round(amount));
+        b.hits.at(-1).heal = true;
+        emit('heal');
+        used = true;
+      }
+      if (skill.type === 'guard' && b.foes.some((f) => f.x < 250)) {
+        b.guard = skill.duration;
+        b.guardPower = skill.power;
+        used = true;
+      }
+      if (used) { h.skillCool = skill.cooldown; note(h.x + 30, h.y - 22, skill.name.split(' (')[0]); }
+    }
+    if (h.cool <= 0 && target) {
+      strike(h, s, target, 1);
+      h.cool = s.interval;
+    }
+  }
+  function fly(s, dt) {
+    const t = s.target;
+    if (t.dead && !s.splash) return false; // arrows at defeated targets vanish
+    const dx = t.x - s.x, dy = t.y - s.y, gap = Math.hypot(dx, dy), step = s.flight * dt;
+    if (gap > step) { s.x += (dx / gap) * step; s.y += (dy / gap) * step; return true; }
+    for (const f of s.splash ? b.foes.filter((f) => Math.abs(f.x - t.x) < s.splash && (s.air !== false || !f.e.flying)) : [t]) {
+      if (s.slow) applySlow(f, s.slowPower ?? 0.5, s.slow);
+      damageFoe(f, s.damage, s.magic, s.crit);
+    }
+    return false;
+  }
+
+  function rewardWave() {
+    if (stage || p.wave <= p.rewarded) return; // paid once, even after a defeat or a new campaign
+    p.rewarded = p.wave;
+    const boss = Object.keys(WAVES[p.wave - 1].enemies).some((e) => ENEMIES[e].boss);
+    const prizes = { gold: Math.round((ECONOMY.waveGold.base + ECONOMY.waveGold.perWave * p.wave) * (1 + upgradeBonus(p, 'waveGold'))),
+      wood: ECONOMY.waveWood + upgradeBonus(p, 'wood'),
+      stone: ECONOMY.waveStone, crystals: boss ? ECONOMY.bossCrystals : 0 };
+    let x = 150;
+    for (const [r, n] of Object.entries(prizes)) {
+      if (add(p, r, n, boss ? 'boss' : 'wave', `wave ${p.wave}`)) note((x += 55), 95, `+${n} ${ECONOMY.resources[r].icon}`);
+    }
+  }
+  b.stage = stage;
+  b.label = () => (stage ? `${stage.name}, wave ${index + 1} of ${stage.waves.length}` : `Wave ${p.wave} of ${LAST_WAVE}`);
+  b.spawn = spawn;
+  b.damageFoe = damageFoe;
+  b.remaining = () => b.queue.length + b.foes.length;
+  b.buy = (k) => {
+    const before = maxHp(p);
+    if (b.phase === 'done' || !buyUpgrade(p, k)) return false;
+    b.hp += maxHp(p) - before;
+    return true;
+  };
+  // Returns 'wave', 'victory', 'defeat' or null. A finished battle never reports again.
+  b.update = (dt) => {
+    if (b.phase === 'done') return null;
+    b.clock = (b.clock ?? 0) + dt;
+    b.hurt -= dt;
+    b.guard -= dt;
+    for (const h of b.hits) { h.t -= dt; if (h.text) h.y -= 25 * dt; }
+    if (b.intro && (b.intro.t -= dt) <= 0) b.intro = null;
+    b.hits = b.hits.filter((h) => h.t > 0);
+    b.timer -= dt;
+    if (b.phase === 'prep') {
+      if (b.timer > 0) return null;
+      b.phase = 'combat';
+      emit('wave');
+    }
+    const wave = stage ? stage.waves[index] : WAVES[p.wave - 1];
+    if (b.queue.length && b.timer <= 0) {
+      const type = b.queue.shift();
+      spawn(type);
+      const total = Object.values(wave.enemies).reduce((a, n) => a + n, 0);
+      b.timer = (total - b.queue.length) % wave.groupSize ? wave.spawnGap : wave.groupGap;
+    }
+    b.hp = Math.min(maxHp(p), b.hp + upgradeBonus(p, 'regen') * dt);
+    for (const f of b.foes) enemyTurn(f, dt);
+    for (const h of b.heroes) act(h, dt);
+    towers(dt);
+    b.shots = b.shots.filter((s) => fly(s, dt));
+    b.foes = b.foes.filter((f) => !f.dead);
+    if (b.hp <= 0) { b.phase = 'done'; if (!stage) p.wave = Math.max(1, p.wave - 3); return 'defeat'; }
+    if (b.remaining()) return null;
+    emit('waveDone');
+    rewardWave();
+    if (stage) {
+      if (++index < stage.waves.length) { prepare(BATTLE.waveDelay); return 'wave'; }
+      b.phase = 'done';
+      const first = !p.campaign.done[stage.id];
+      b.item = stageDrop(p, stage, first, rng);
+      if (b.item) emit('loot');
+      b.reward = completeStage(p, stage.id, Math.round((100 * b.hp) / maxHp(p)));
+      return 'victory';
+    }
+    if (p.wave === LAST_WAVE) { b.phase = 'done'; p.wave = 1; return 'victory'; }
+    p.wave++;
+    p.best = Math.max(p.best, p.wave);
+    prepare(BATTLE.waveDelay);
+    return 'wave';
+  };
+  prepare(BATTLE.waveDelay);
+  return b;
+}
+// Original pixel sprites, facing left. # = body colour, k = dark, y = eye, w = bone/white, g = gold, r = crimson.
+const SPRITES = {
+  goblin: ['#.......#', '##.###.##', '.#######.', '..y#y##..', '..#####..', '..kwkk#..', '.#kkkkk#.', '..#...#..', '.##..##..'],
+  skeleton: ['..wwwww..', '..kwkww..', '..wwwww..', '...w.w...', '.#wwwww#.', 'w..kwk..w', '...www...', '..w...w..', '.ww..ww..'],
+  orc: ['..#####..', '.#y#y###.', '.#######.', '.w###w##.', 'rrkkkkk##', 'r#kkkkk##', 'r.#####..', '..##.##..', '.###.###.'],
+  wolf: ['#.#........', '###......##', 'y##.....##.', 'k#########.', '.w########.', '...######..', '...#.#..#.#', '..##.#.##.#'],
+  troll: ['...###...', '..y#y##..', '..#w#w#..', 'g########', 'g#kkkkk##', 'g#kkkkk##', 'g.#####.#', '..##.##..', '.###.###.'],
+  darkmage: ['...##....', '..####...', '.######g.', '..kyky.g.', '..#kkk#g.', '.######g.', '.#####.g.', '#######g.', '#######g.'],
+  wyvern: ['......##...##', '.....####.###', '.###..######.', 'y####..####..', '#########....', '..#######....', '....#####.##.', '....#..#...##'],
+  golem: ['...###...', '...ykky..', '#########', '##.###.##', '##.#g#.##', 'ww.###.ww', '..#####..', '..##.##..', '.###.###.'],
+  dragon: ['#........##...##', '.........###.###', '.###......######', 'y#w##....#######', '#######.#####...', 'wkw..#########..', '....##rrr######.', '....##rrrr##.###', '...##.##...##..#'],
+  king: ['.g..g..g.', '.ggggggg.', '##y#y####', '.#######.', '.w#kk#w#.', 'rrrrgrrrr', 'r.##g##.r', 'r.##.##.r', '..##.##..'],
+  hero: ['..###..', '.#####.', '.kwww..', '..www..', '.#####.', 'w#ggg#w', '..###..', '..k.k..', '.kk.kk.'],
+};
+function sprite(ctx, name, x, y, scale, colors, flash) {
+  const rows = SPRITES[name], left = Math.round(x - (rows[0].length * scale) / 2), top = Math.round(y - (rows.length * scale) / 2);
+  rows.forEach((row, j) => [...row].forEach((p, i) => {
+    if (p === '.') return;
+    ctx.fillStyle = flash && p !== 'k' ? '#fff' : colors[p];
+    ctx.fillRect(left + i * scale, top + j * scale, scale, scale);
+  }));
+}
+
+let tokens;
+// Canvas colours come from the same design tokens as the menus.
+const token = (name) => (tokens ??= getComputedStyle(document.documentElement)).getPropertyValue(`--${name}`).trim();
+// Drawing only: reads battle state and never changes it.
+function draw(ctx, b, maxHealth, p, quality = 'medium') {
+  const box = (c, x, y, w, h) => { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); };
+  const tri = (c, ...v) => { ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(v[0], v[1]); ctx.lineTo(v[2], v[3]); ctx.lineTo(v[4], v[5]); ctx.fill(); };
+  const bar = (x, y, w, h, ratio) => { box('#000', x - 1, y - 1, w + 2, h + 2); box(token('crimson'), x, y, w * Math.max(0, ratio), h); };
+  const ink = { k: '#151515', y: token('gold-hi'), w: token('silver'), g: token('gold'), r: token('crimson') };
+  const text = (s, x, y, size) => { ctx.font = `bold ${size}px 'Pixelify Sans', monospace`; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.strokeText(s, x, y); ctx.fillStyle = token('silver'); ctx.fillText(s, x, y); };
+
+  box(b.stage?.sky ?? '#a9d3e8', 0, 0, 480, 160); 
+  for (const [color, x, top] of [['#00000040', 250, 70], ['#00000060', 410, 96]]) for (let y = top; y < 160; y += 8) box(color, x - (y - top) * 1.4 - 8, y, (y - top) * 2.8 + 16, 8);
+  box(b.stage?.ground ?? '#7fa650', 0, 160, 480, 140); box('#c2a878', 90, 190, 390, 80);
+  const t = b.clock ?? 0, rich = quality !== 'low';
+  if (rich) {
+    ctx.fillStyle = '#ffffffaa';
+    for (let i = 0; i < 3; i++) { const x = ((t * (6 + i * 3) + i * 170) % 560) - 40; ctx.fillRect(x, 24 + i * 26, 46, 9); ctx.fillRect(x + 10, 18 + i * 26, 24, 8); }
+    for (const x of [330, 368, 430, 462]) { box('#5b4030', x - 2, 172, 4, 14); tri('#4d6b45', x - 12, 176, x, 146, x + 12, 176); }
+    for (let x = 100; x < 480; x += 37) box('#00000022', x, 196 + ((x * 7) % 66), 9, 3);
+  }
+  if (quality === 'high') for (const x of [20, 76]) { ctx.fillStyle = '#ffb02e44'; ctx.beginPath(); ctx.arc(x, 190, 11 + Math.sin(t * 9 + x) * 2, 0, 7); ctx.fill(); box('#ffd23f', x - 2, 186, 4, 7); }
+  if (b.foes.some((f) => f.e.boss)) box('#3a0f2a44', 0, 0, 480, 300);
+  const stone = b.hurt > 0 ? '#c9777a' : '#8d8f96';
+  box(stone, 10, 120, 80, 150);
+  for (let i = 0; i < 4; i++) box(stone, 10 + i * 22, 105, 14, 15);
+  box('#4a3526', 55, 220, 28, 50); 
+  for (let y = 126; y < 270; y += 14) for (let x = 12 + (y % 28 ? 0 : 10); x < 86; x += 22) box('#00000030', x, y, 16, 2);
+  bar(10, 278, 120, 10, b.hp / maxHealth);
+  if (rich) box('#8c2f39', 44, 128, 14 + Math.sin(t * 4) * 2, 30);
+  for (const [id, level] of Object.entries(p.structures)) {
+    const d = STRUCTURES[id];
+    if (d.type !== 'tower') continue;
+    box('#9a8f7d', d.x - 12, 140, 24, 48); box(d.color, d.x - 16, 128, 32, 14); tri(d.color, d.x - 16, 128, d.x, 110, d.x + 16, 128);
+    text(level, d.x, 170, 11);
+  }
+  if (b.wall.max) {
+    const h = 70 * b.wall.hp / b.wall.max;
+    box('#4c4742', 93, 262, 12, 8); box(STRUCTURES.wall.color, 93, 270 - h, 12, h); bar(84, 190, 30, 4, b.wall.hp / b.wall.max);
+  }
+
+  const dot = (c, x, y, r) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y, Math.max(0, r), 0, 7); ctx.fill(); };
+  const now = b.clock ?? 0;
+  for (const f of b.foes) {
+    const e = f.e, r = e.size, t = e.shape ?? f.type;
+    const x = f.x - (f.swing > 0 ? 7 : 0), y = f.y + Math.sin(now * e.speed / 5 + f.max) * (e.flying ? 5 : 1.5);
+    const shape = e.shape ?? f.type;
+    const scale = e.boss ? (shape === 'dragon' ? 4 : 5) : r >= 15 ? 4 : 3;
+    sprite(ctx, shape, x, y, scale, { ...ink, '#': e.color }, f.flash > 0);
+    if (!e.boss) bar(x - 12, y - r - 12, 24, 3, f.hp / f.max);
+    else {
+      text(e.name, 240, 18, 13); bar(120, 23, 240, 8, f.hp / f.max);
+      if (f.special <= e.special.windup) {
+        ctx.strokeStyle = '#e0524a'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(x, y, r + 14, 0, 7); ctx.stroke();
+        text(e.special.kind === 'breath' ? 'Fire breath!' : 'Slam!', x, y - r - 22, 14);
+      }
+    }
+  }
+  for (const h of b.heroes) {
+    const d = HEROES[h.id], down = h.melee && h.hp <= 0;
+    const lift = down ? 0 : h.swing > 0 ? 5 : Math.sin(t * 3 + h.x);
+    sprite(ctx, 'hero', h.x + (h.swing > 0 ? 4 : 0), h.y + 2 - lift, 3, { ...ink, '#': down ? token('muted') : d.color }, false);
+    box('#1d2b45', h.x - 10, h.y - 23, 20, 3);
+    box('#e3b23c', h.x - 10, h.y - 23, 20 * Math.min(1, 1 - h.skillCool / d.skill.cooldown), 3);
+    if (h.melee) bar(h.x - 12, h.y + 23, 24, 4, h.hp / heroStats(p, h.id).hp);
+  }
+  if (b.guard > 0) { ctx.strokeStyle = '#4fc3f7'; ctx.lineWidth = 4; ctx.strokeRect(7, 102, 86, 170); }
+  for (const s of b.shots) {
+    if (s.splash || s.big) { ctx.fillStyle = s.color; ctx.beginPath(); ctx.arc(s.x, s.y, s.big ? 9 : 6, 0, 7); ctx.fill(); continue; }
+    const a = Math.atan2(s.target.y - s.y, s.target.x - s.x);
+    ctx.strokeStyle = '#3b2a18'; ctx.lineWidth = 3; ctx.beginPath();
+    ctx.moveTo(s.x, s.y); ctx.lineTo(s.x - 14 * Math.cos(a), s.y - 14 * Math.sin(a)); ctx.stroke();
+  }
+  for (const h of b.hits) {
+    if (h.text !== undefined) {
+      const color = h.crit ? '#c2410c' : h.heal ? '#15803d' : null;
+      text(h.crit ? `${h.text}!` : h.text, h.x, h.y, h.crit ? 17 : h.heal ? 14 : 11);
+      if (color) { ctx.fillStyle = color; ctx.fillText(h.crit ? `${h.text}!` : h.text, h.x, h.y); }
+    }
+    else if (h.burst) { ctx.globalAlpha = h.t * 2; dot(h.color, h.x, h.y, h.burst * (2 - h.t * 3)); ctx.globalAlpha = 1;
+      if (rich) for (let i = 0; i < (quality === 'high' ? 10 : 5); i++) { const d = (0.4 - h.t) * 90 + h.burst / 2; box(h.color, h.x + Math.cos(i * 2.4) * d, h.y + Math.sin(i * 2.4) * d, 4, 4); } }
+    else if (h.to) { ctx.strokeStyle = h.color; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(h.x, h.y); ctx.lineTo(h.to.x, h.to.y); ctx.stroke(); }
+    else if (h.fire) { tri('#ff8a1f', h.x, h.y, 70, 130, 130, 265); tri('#ffd23f', h.x, h.y, 80, 170, 120, 240); }
+  }
+  if (b.intro) text(`${b.intro.name} approaches!`, 250, 60, 22);
+  if (b.phase === 'prep') text(b.stage ? 'Enemies are coming' : `Wave ${p.wave} is coming`, 260, 60, 22);
+}
+// Lifecycle and the public interface that UI and future systems use.
+
+function createApp({ storage, log, now = Date.now }) {
+  const bus = createBus(log);
+  const state = createStateMachine(bus, log);
+  const store = createSaveStore(storage, log);
+  let data, status;
+  const save = () => (data ? store.write(data) : false);
+  return {
+    bus, state, save,
+    get data() { return structuredClone(data); },
+    get status() { return status; },
+    start() {
+      log.info(`Starting v${CONFIG.gameVersion}`);
+      ({ data, status } = store.load());
+      const away = this.accrue();
+      state.go('menu');
+      return away;
+    },
+    // Production and its timestamp are saved in one record, so a reload cannot pay the same time twice.
+    accrue() {
+      const report = accrue(data.progress, now());
+      save();
+      return report;
+    },
+    collect() {
+      accrue(data.progress, now());
+      const got = collect(data.progress);
+      save();
+      return got;
+    },
+    // kind: 'progress' keeps settings, 'complete' does not. Everything is one record, written in one step:
+    // if the write fails, neither storage nor memory changes.
+    reset(kind) {
+      if (state.current !== 'menu' || !['progress', 'complete'].includes(kind)) return false;
+      const next = defaults();
+      if (kind === 'progress') next.settings = { ...data.settings };
+      next.progress.idle.last = now(); // nothing from before the reset can be collected
+      if (!store.write(next)) {
+        log.error(`Reset failed (${kind})`);
+        return false;
+      }
+      data = next;
+      status = 'new';
+      store.dropBackup();
+      log.info(`Reset done (${kind})`);
+      bus.emit('settings', data.settings);
+      return true;
+    },
+    setSetting(key, value) {
+      data = sanitize({ ...data, settings: { ...data.settings, [key]: value } });
+      bus.emit('settings', data.settings);
+      return save();
+    },
+    setProgress(progress) {
+      const seen = data.progress.txNext;
+      data = sanitize({ ...data, progress: { ...progress, idle: data.progress.idle } }); // only accrue/collect change idle
+      if (data.progress.txNext > seen) bus.emit('transaction', data.progress.ledger.at(-1).type);
+    },
+    play() {
+      if (!state.go('loading')) return;
+      // Feature 02 loads battle assets here.
+      save();
+      state.go('playing');
+    },
+    pause: () => state.current === 'playing' && state.go('paused'),
+    resume: () => state.current === 'paused' && state.go('playing'),
+    finish: (won) => state.go(won ? 'victory' : 'defeat') && save(),
+    menu: () => state.go('menu') && save(),
+    shutdown() { log.info('Shutting down'); save(); },
+  };
+}
+// All sound is synthesised with Web Audio, so there are no files to load or lose. Without Web Audio it stays silent.
+const SFX = { // [start Hz, end Hz, seconds, wave, loudness]
+  arrow: [900, 300, 0.08, 'triangle', 0.25], hit: [220, 80, 0.09, 'square', 0.15], skill: [300, 900, 0.3, 'sawtooth', 0.2],
+  crit: [1200, 600, 0.14, 'square', 0.2], enemy: [120, 60, 0.1, 'sawtooth', 0.18], death: [260, 40, 0.18, 'triangle', 0.22],
+  tower: [500, 150, 0.1, 'square', 0.12], boss: [90, 30, 0.4, 'sawtooth', 0.35], bossIn: [60, 180, 0.9, 'sawtooth', 0.35],
+  bossDown: [500, 50, 0.9, 'square', 0.3], wave: [330, 660, 0.25, 'triangle', 0.25], waveDone: [520, 1040, 0.3, 'sine', 0.3],
+  victory: [440, 1320, 0.8, 'triangle', 0.35], defeat: [330, 70, 1, 'triangle', 0.35], coin: [1000, 1500, 0.1, 'sine', 0.25],
+  upgrade: [500, 1000, 0.18, 'sine', 0.3], recruit: [390, 780, 0.45, 'triangle', 0.3], loot: [700, 1800, 0.5, 'sine', 0.3],
+  level: [600, 1200, 0.35, 'triangle', 0.25], heal: [520, 780, 0.35, 'sine', 0.2], click: [600, 500, 0.04, 'sine', 0.2],
+  open: [350, 550, 0.08, 'sine', 0.2], close: [550, 350, 0.08, 'sine', 0.2], tab: [700, 700, 0.05, 'sine', 0.2], error: [150, 110, 0.2, 'square', 0.2],
+};
+const TRACKS = { // [seconds per note, wave, notes as semitones above A3; null rests]
+  menu: [0.45, 'triangle', [0, 7, 12, 7, 3, 10, 15, 10]], kingdom: [0.4, 'sine', [3, 7, 10, 15, 5, 8, 12, 8]],
+  battle: [0.24, 'triangle', [0, 0, 7, 0, 3, 3, 10, 7]], boss: [0.18, 'sawtooth', [-12, -12, -11, -12, -6, -12, -11, -5]],
+  victory: [0.3, 'triangle', [3, 7, 10, 15, null, 10, 15, null]], defeat: [0.6, 'sine', [0, -2, -4, -5, null, null, null, null]],
+};
+function createAudio() {
+  let ctx, music, sfx, track, voice, timer, step = 0, next = 0, settings;
+  const lastPlayed = {};
+  const level = () => {
+    if (!ctx || !settings) return;
+    const master = settings.master / 100;
+    music.gain.value = settings.musicOn ? (master * settings.music) / 100 : 0;
+    sfx.gain.value = settings.sfxOn ? (master * settings.sfx) / 100 : 0;
+  };
+  function tone(out, from, to, seconds, type, loud, at) {
+    const osc = ctx.createOscillator(), gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(from, at);
+    osc.frequency.exponentialRampToValueAtTime(to, at + seconds);
+    gain.gain.setValueAtTime(loud, at);
+    gain.gain.exponentialRampToValueAtTime(0.001, at + seconds);
+    osc.connect(gain).connect(out);
+    osc.start(at);
+    osc.stop(at + seconds);
+  }
+  function schedule() {
+    if (!track || ctx.state !== 'running') return;
+    const [pace, type, notes] = TRACKS[track];
+    for (next = Math.max(next, ctx.currentTime); next < ctx.currentTime + 0.5; next += pace) {
+      const n = notes[step++ % notes.length];
+      if (n !== null) tone(voice, 220 * 2 ** (n / 12), 220 * 2 ** (n / 12), pace * 1.6, type, type === 'sawtooth' ? 0.08 : 0.14, next);
+    }
+  }
+  return {
+    apply(s) { settings = s; level(); },
+    // Browsers only allow sound after a touch or click.
+    unlock() {
+      try {
+        if (!ctx) {
+          const Context = globalThis.AudioContext ?? globalThis.webkitAudioContext;
+          if (!Context) return;
+          ctx = new Context();
+          music = ctx.createGain();
+          sfx = ctx.createGain();
+          music.connect(ctx.destination);
+          sfx.connect(ctx.destination);
+          level();
+          timer = setInterval(schedule, 150);
+        }
+        ctx.resume();
+      } catch { ctx = undefined; }
+    },
+    sleep() { ctx?.suspend(); },
+    // One music voice at a time; the old one fades out while the new one fades in.
+    music(name) {
+      if (!ctx || name === track) return;
+      voice?.gain.setTargetAtTime(0, ctx.currentTime, 0.2);
+      const old = voice;
+      if (old) setTimeout(() => old.disconnect(), 1500);
+      voice = ctx.createGain();
+      voice.gain.value = 0;
+      voice.gain.setTargetAtTime(1, ctx.currentTime, 0.3);
+      voice.connect(music);
+      track = name;
+      step = 0;
+      next = 0;
+    },
+    play(name) {
+      if (ctx?.state !== 'running' || !SFX[name]) return;
+      const now = ctx.currentTime;
+      if (now - (lastPlayed[name] ?? -1) < 0.09) return; // stops crowds of identical sounds
+      lastPlayed[name] = now;
+      tone(sfx, ...SFX[name], now);
+    },
+  };
+}
+
+const root = document.getElementById('screen');
+const log = createLogger(CONFIG.debug);
+
+function el(tag, text, onclick) {
+  const node = document.createElement(tag);
+    if (text) node.textContent = text;
+    // Button variants are decided in one place.
+    if (tag === 'button' && /^(Play|Collect|Fight|Resume|Recruit|Build|Equip|Enter)/.test(text)) node.className = 'primary';
+    if (tag === 'button' && /^(Yes|Sell|Complete reset)/.test(text)) node.className = 'danger';
+  if (onclick) node.onclick = onclick;
+  return node;
+}
+const show = (title, ...nodes) => {
+  if (title === 'Idle Kingdom Defense') root.className = 'menu';
+  root.replaceChildren(el('h1', title), ...nodes);
+};
+const toast = (text) => Object.assign(el('p', text), { className: 'toast' });
+const meter = (ratio, label, kind = '') => {
+  const bar = el('div'), fill = el('i');
+  bar.className = `meter ${kind}`;
+  fill.style.width = `${Math.min(100, ratio * 100)}%`;
+  bar.append(fill, el('b', label));
+  return bar;
+}
+
+function fail(e) {
+  log.error('Startup failed', e.message);
+  show('The game could not start', el('p', 'Your save was not changed.'),
+    el('button', 'Try again', () => location.reload()));
+}
+
+try {
+  // A blocked localStorage throws on access, so defer it to the save store.
+  const storage = {
+    getItem: (k) => localStorage.getItem(k),
+    setItem: (k, v) => localStorage.setItem(k, v),
+    removeItem: (k) => localStorage.removeItem(k),
+  };
+  const app = createApp({ storage, log });
+  const nativeApp = window.Capacitor?.Plugins?.App;
+  let inSettings = false;
+  let battle, progress, hud = () => {};
+  let speed = 1;
+  let quality = 'medium';
+  const audio = createAudio();
+  app.bus.on('settings', (s) => { quality = s.quality; audio.apply(s); });
+  app.bus.on('transaction', (type) => audio.play({ recruit: 'recruit', upgrade: 'upgrade', purchase: 'upgrade', sale: 'coin' }[type]));
+  app.bus.on('state', ({ to }) => { if (to === 'victory' || to === 'defeat') audio.play(to); });
+  root.addEventListener('pointerdown', (event) => {
+    audio.unlock();
+    const button = event.target.closest('button');
+    if (!button) return;
+    const label = button.textContent;
+    audio.play(button.disabled ? 'error' : label === 'Back' || label === 'Cancel' ? 'close' : button.closest('nav') ? 'tab' : label.startsWith('Yes') ? 'coin' : 'click');
+  });
+  // The music follows whatever is on screen.
+  function score() {
+    const s = app.state.current;
+    const name = s === 'victory' || s === 'defeat' ? s
+      : s === 'playing' || s === 'paused' ? (battle.foes.some((f) => f.e.boss) ? 'boss' : 'battle')
+      : root.className === 'heroes' ? 'kingdom' : 'menu';
+    if (document.body.dataset.music !== name) audio.play('open');
+    document.body.dataset.music = name;
+    audio.music(name);
+  }
+  let stageId = null;
+  let message = '';
+  const shortfall = (p, price) => Object.entries(price).filter(([r, n]) => p[r] < n)
+    .map(([r, n]) => `${n - p[r]} more ${r}`).join(' and ');
+  app.bus.on('settings', (s) => { speed = s.speed; });
+  const commit = () => { app.setProgress(progress); app.save(); };
+
+  function battlefield() {
+    const info = el('div'), health = meter(1, ''), chips = el('div');
+    info.className = 'hud';
+    chips.className = 'hud';
+    info.append(chips, health);
+    const canvas = el('canvas');
+    Object.assign(canvas, { width: 480, height: 300 });
+    const ctx = canvas.getContext('2d');
+    const shopIds = ['speed', 'castle'];
+    const shop = shopIds.map((k) =>
+      el('button', '', () => { if (battle.buy(k)) { commit(); hud(); } }));
+    const trainers = progress.formation.map((id) =>
+      el('button', '', () => { if (levelUp(progress, id)) { commit(); hud(); } }));
+    speed = app.data.settings.speed;
+    const speedButton = el('button', `Speed ${speed}×`, () => {
+      app.setSetting('speed', CONFIG.speeds[(CONFIG.speeds.indexOf(speed) + 1) % CONFIG.speeds.length]);
+      speedButton.textContent = `Speed ${speed}×`;
+    });
+    hud = () => {
+      const values = [battle.label(), `Enemies ${battle.remaining()}`, bankText(progress)];
+      values.forEach((v, n) => {
+        const chip = chips.children[n] ?? chips.appendChild(el('span'));
+        if (chip.textContent === v) return;
+        if (n === 2 && chip.textContent) chip.animate?.([{ color: '#F3D78C' }, { color: '#D8D8D8' }], 400);
+        chip.textContent = v;
+      });
+      health.firstChild.style.width = `${(100 * Math.max(0, battle.hp)) / maxHp(progress)}%`;
+      health.lastChild.textContent = `Castle ${Math.ceil(battle.hp)} / ${maxHp(progress)}`;
+      shopIds.forEach((k, i) => {
+        const text = `${UPGRADES[k].name} ${progress.levels[k]}: ${cost(progress, k)} gold`;
+        if (shop[i].textContent !== text) shop[i].textContent = text;
+        shop[i].disabled = progress.gold < cost(progress, k);
+      });
+      progress.formation.forEach((id, i) => {
+        const { level } = progress.heroes[id], max = level >= HERO_RULES.levelCap;
+        const text = `${HEROES[id].name} ${level}: ${max ? 'max' : levelCost(level) + ' gold'}`;
+        if (trainers[i].textContent !== text) trainers[i].textContent = text;
+        trainers[i].disabled = max || progress.gold < levelCost(level);
+      });
+      draw(ctx, battle, maxHp(progress), progress, quality);
+    };
+    root.replaceChildren(info, canvas, ...trainers, ...shop, speedButton, el('button', 'Pause', app.pause));
+    hud();
+  }
+
+  function roster() {
+    const p = app.data.progress;
+    const slots = (id) => {
+      const row = el('div');
+      row.className = 'slots';
+      row.append(...GEAR.slots.map((slot) => el('b', ITEMS[p.items.find((i) => i.hero === id && ITEMS[i.id].slot === slot)?.id]?.name ?? slot)));
+      return row;
+    };
+    const act = (fn, id) => () => {
+      if (!fn(p, id)) return;
+      message = fn === toggle ? '' : `${HEROES[id].name}: purchase complete.`;
+      app.setProgress(p); app.save(); roster();
+    };
+    const button = (label, fn, id, off) => Object.assign(el('button', label, act(fn, id)), { disabled: off });
+    const cards = Object.entries(HEROES).map(([id, d]) => {
+      const own = p.heroes[id], level = own?.level ?? 1, s = heroStats(p, id, level), inTeam = p.formation.includes(id);
+      const card = el('section'), face = el('span', d.name[0]);
+      face.style.background = d.color;
+      card.append(face, el('h2', `${d.name}, ${d.role}`),
+        el('p', own ? `Level ${level}, XP ${level >= HERO_RULES.levelCap ? 'max' : own.xp + '/' + xpNeed(level)}${inTeam ? ', in team' : ''}` : 'Locked'),
+        el('p', d.about),
+        el('p', `HP ${s.hp}, attack ${Math.round(s.attack)}, defense ${s.defense}, every ${s.interval.toFixed(2)}s, range ${d.range}, crit ${Math.round(s.crit * 100)}% for ${s.critDamage.toFixed(1)}×`),
+        el('p', `Skill: ${d.skill.name}, every ${d.skill.cooldown}s`),
+        slots(id));
+      if (own && level < HERO_RULES.levelCap) card.append(meter(own.xp / xpNeed(level), 'XP', 'xp'));
+      if (!own) card.append(button(`Recruit: ${d.cost} gold`, recruit, id, p.gold < d.cost));
+      else card.append(
+        button(inTeam ? 'Remove from team' : 'Add to team', toggle, id,
+          inTeam ? p.formation.length === 1 : p.formation.length >= (HERO_RULES.slots + p.levels.capacity)),
+        button(level >= HERO_RULES.levelCap ? 'Max level' : `Level up: ${levelCost(level)} gold`, levelUp, id,
+          level >= HERO_RULES.levelCap || p.gold < levelCost(level)));
+      const price = own ? levelCost(level) : d.cost;
+      if (level < HERO_RULES.levelCap && p.gold < price) card.append(el('p', `Need ${price - p.gold} more gold`));
+      return card;
+    });
+    root.className = 'heroes';
+    show('Heroes', toast(message), el('p', `${bankText(p, ['gold'])}. Team ${p.formation.length}/${(HERO_RULES.slots + p.levels.capacity)}: ${p.formation.map((id) => HEROES[id].name).join(', ')}`),
+      ...cards, el('button', 'Back', render));
+  }
+
+  function defenses() {
+    const p = app.data.progress;
+    const describe = (id, level) => {
+      const s = defenseStats(p, id, level);
+      if (s.type === 'wall') return `absorbs ${s.health}`;
+      const slow = s.slow ? `, slows ${Math.round(s.slow * 100)}% for ${s.duration}s` : '';
+      const blast = s.splash ? `, blast ${s.splash}` : '';
+      return `damage ${Math.round(s.damage)} every ${s.interval.toFixed(2)}s, range ${s.range}${blast}${slow}`;
+    };
+    const cards = Object.entries(STRUCTURES).map(([id, d]) => {
+      const level = p.structures[id] ?? 0, max = level >= STRUCTURE_RULES.maxLevel;
+      const locked = !level && p.best < d.unlockWave, price = structurePrice(id, level);
+      const card = el('section');
+      card.append(el('h2', d.name), el('p', level ? `Level ${level}: ${describe(id, level)}` : locked ? `Unlocks at wave ${d.unlockWave}` : 'Not built'),
+        el('p', d.about));
+      if (!max) card.append(el('p', `${level ? 'Next' : 'Level 1'}: ${describe(id, level + 1)}`));
+      card.append(Object.assign(el('button', max ? 'Max level' : `${level ? 'Upgrade' : 'Build'}: ${priceText(price)}`, () => {
+        if (buyStructure(p, id)) { message = `${d.name}: purchase complete.`; app.setProgress(p); app.save(); defenses(); }
+      }), { disabled: max || locked || !canAfford(p, price) }));
+      if (!max && !locked && !canAfford(p, price)) card.append(el('p', `Need ${shortfall(p, price)}`));
+      return card;
+    });
+    root.className = 'heroes';
+    show('Defenses', toast(message), el('p', bankText(p, ['gold', 'stone'])), ...cards, el('button', 'Back', render));
+  }
+
+  const tabs = { castle: 'Castle', hero: 'Heroes', tower: 'Towers', military: 'Military', defense: 'Defense', economy: 'Economy' };
+  function upgrades(tab = 'castle') {
+    const p = app.data.progress;
+    const value = (u, n) => (u.percent ? `+${Math.round(u.per * n * 100)}%` : `+${u.per * n}`);
+    const bar = Object.entries(tabs).map(([key, label]) => Object.assign(el('button', label, () => { message = ''; upgrades(key); }), { disabled: key === tab }));
+    const tabRow = el('nav');
+    tabRow.append(...bar);
+    const cards = Object.entries(UPGRADES).filter(([, u]) => u.group === tab).map(([id, u]) => {
+      const n = upgradeLevel(p, id), max = n >= u.max, locked = lockReason(p, id), price = upgradePrice(p, id);
+      const card = el('section');
+      card.append(el('h2', `${u.needs ? '↳ ' : ''}${u.name}`), el('p', `Level ${n}/${u.max}, now ${value(u, n)}`));
+      if (!u.max) return card;
+      if (!max) card.append(el('p', `Next: ${value(u, n + 1)}`));
+      if (locked) card.append(el('p', `Locked. ${locked}`));
+      else if (!max && !canAfford(p, price)) card.append(el('p', `Need ${shortfall(p, price)}`));
+      card.append(Object.assign(el('button', max ? 'Max level' : priceText(price), () => {
+        if (!buyUpgrade(p, id)) return;
+        message = `${u.name}: purchase complete.`;
+        app.setProgress(p); app.save(); upgrades(tab);
+      }), { disabled: max || !!locked || !canAfford(p, price) }));
+      return card;
+    });
+    root.className = 'heroes';
+    show('Upgrades', toast(message), el('p', bankText(p, ['gold', 'wood', 'crystals'])), tabRow, ...cards, el('button', 'Back', render));
+  }
+
+  const span = (s) => `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
+  function storehouse(welcome) {
+    app.accrue();
+    const p = app.data.progress, { idle } = p, ready = Object.entries(idle.pending);
+    const line = ([r, n]) => `${ECONOMY.resources[r].icon} ${n} ${ECONOMY.resources[r].name.toLowerCase()}`;
+    const nodes = [toast(message)];
+    if (welcome?.elapsed) nodes.push(el('p', `You were away ${span(welcome.elapsed)}.`));
+    nodes.push(el('p', `Since last collection: ${span(idle.away)}. Counted: ${span(idle.seconds)} of ${IDLE.capHours}h${idle.seconds >= IDLE.capHours * 3600 ? ' (full)' : ''}.`),
+      el('p', ready.length ? `Ready: ${ready.map(line).join(', ')}` : 'Nothing to collect yet.'),
+      Object.assign(el('button', 'Collect rewards', () => {
+        const got = app.collect();
+        message = got ? `Collected ${Object.entries(got).map(line).join(', ')}` : '';
+        if (welcome) render();
+        else storehouse();
+      }), { disabled: !ready.length }),
+      el('p', `You have ${bankText(p)}`));
+    for (const [id, s] of Object.entries(IDLE.sources)) {
+      const rate = perHour(p, id);
+      nodes.push(el('p', `${s.name}: ${rate ? `${+rate.toFixed(3)} ${s.resource} per hour` : `unlocks at wave ${s.unlockWave}`}`));
+    }
+    root.className = 'heroes';
+    show(welcome ? 'Welcome back' : 'Storehouse', ...nodes, el('button', 'Back', render));
+  }
+  // Runs when the game is reopened or brought back to the front.
+  const greet = (away) => {
+    if (away.elapsed >= IDLE.welcomeAfter && app.state.current === 'menu' && Object.keys(app.data.progress.idle.pending).length) storehouse(away);
+  };
+
+  function worldMap() {
+    const p = app.data.progress;
+    const cards = REGIONS.map((r, i) => {
+      const card = el('section'), open = isUnlocked(p, `${r.key}-1`);
+      card.style.background = `linear-gradient(${r.sky}55, ${r.ground}55)`;
+      card.append(el('h2', r.name), el('p', r.about), el('p', `Boss: ${ENEMIES[r.boss].name}`), el('p', `${regionDone(p, r.key)}/5 stages cleared`),
+        Object.assign(el('button', open ? 'Enter' : `Locked: clear ${REGIONS[i - 1]?.name}`, () => stageList(r)), { disabled: !open }));
+      return card;
+    });
+    root.className = 'heroes';
+    show('World map', ...cards, el('button', 'Back', render));
+  }
+  function stageList(region) {
+    const p = app.data.progress;
+    const cards = STAGES.filter((s) => s.region === region.key).map((s) => {
+      const card = el('section'), done = p.campaign.done[s.id], open = isUnlocked(p, s.id);
+      card.append(el('h2', `Stage ${s.number}${s.boss ? ' 👑 Boss' : ''}`), el('p', `Difficulty ${s.level}`),
+        el('p', done ? `Cleared ${done.clears}×, best castle ${done.best}%` : 'Not cleared'),
+        el('p', `${done ? 'Replay' : 'First clear'}: ${priceText(stageReward(s, !done))}`),
+        Object.assign(el('button', open ? (done ? 'Replay' : 'Fight') : 'Locked: clear the previous stage', () => { stageId = s.id; app.play(); }), { disabled: !open }));
+      return card;
+    });
+    root.className = 'heroes';
+    show(region.name, el('p', bankText(p)), ...cards, el('button', 'Back', worldMap));
+  }
+
+  const icons = { weapon: '⚔️', armor: '🛡️', accessory: '💍' };
+  const statText = (stats) => Object.entries(stats)
+    .map(([k, v]) => `${k} +${k === 'defense' || k === 'regen' ? +v.toFixed(1) : `${Math.round(v * 100)}%`}`).join(', ');
+  const view = { slot: 'all', rarity: 'all', sort: 'rarity' };
+  const cycle = (key, list, label) => el('button', `${label}: ${view[key]}`, () => {
+    view[key] = list[(list.indexOf(view[key]) + 1) % list.length]; inventory();
+  });
+  const itemCard = (it) => {
+    const d = ITEMS[it.id], card = el('section');
+    card.style.borderColor = RARITY[d.rarity].color;
+    card.append(el('h2', `${icons[d.slot]} ${d.name}`),
+      el('p', `${RARITY[d.rarity].name} ${d.slot}, level ${it.level}/${RARITY[d.rarity].max}`),
+      el('p', statText(itemStats(it))),
+      el('p', d.set ? `${SETS[d.set].name} set (${SETS[d.set].pieces} pieces): ${statText(SETS[d.set].stats)}` : ''),
+      el('p', it.hero ? `Worn by ${HEROES[it.hero].name}` : 'Not equipped'));
+    return card;
+  };
+  function inventory() {
+    const p = app.data.progress;
+    const rank = (i) => RARITY[ITEMS[i.id].rarity].rank;
+    const shown = p.items
+      .filter((i) => (view.slot === 'all' || ITEMS[i.id].slot === view.slot) && (view.rarity === 'all' || ITEMS[i.id].rarity === view.rarity))
+      .sort((a, b) => (view.sort === 'rarity' ? rank(b) - rank(a) : b.level - a.level));
+    const cards = shown.map((it) => {
+      const card = itemCard(it);
+      card.append(el('button', 'Details', () => { message = ''; detail(it.uid); }));
+      return card;
+    });
+    root.className = 'heroes';
+    show('Inventory', el('p', `${bankText(p, ['gold'])}. Items ${p.items.length}/${GEAR.capacity}`),
+      cycle('slot', ['all', ...GEAR.slots], 'Type'), cycle('rarity', ['all', ...Object.keys(RARITY)], 'Rarity'), cycle('sort', ['rarity', 'level'], 'Sort'),
+      ...(cards.length ? cards : [el('p', 'No items here. Clear campaign stages to find equipment.')]), el('button', 'Back', render));
+  }
+  function detail(uid) {
+    const p = app.data.progress, it = p.items.find((i) => i.uid === uid);
+    if (!it) return inventory();
+    const act = (label, fn, done, off) => Object.assign(el('button', label, () => {
+      if (!fn()) return;
+      message = done; app.setProgress(p); app.save(); detail(uid);
+    }), { disabled: off });
+    const max = it.level >= RARITY[ITEMS[it.id].rarity].max, card = itemCard(it);
+    card.append(act(max ? 'Max level' : `Upgrade: ${itemCost(it)} gold`, () => upgradeItem(p, uid), 'Upgraded.', max || p.gold < itemCost(it)));
+    card.append(it.hero ? act('Unequip', () => unequip(p, uid), 'Unequipped.')
+      : act(`Sell: ${RARITY[ITEMS[it.id].rarity].sell} gold`, () => sellItem(p, uid), 'Sold.'));
+    // Compare each hero's real stats now with the stats after equipping this item.
+    const heroes = Object.keys(p.heroes).filter((h) => h !== it.hero && canEquip(p, uid, h)).map((h) => {
+      const next = structuredClone(p);
+      equip(next, uid, h);
+      const a = heroStats(p, h), b = heroStats(next, h), box = el('section');
+      const rows = [['attack', a.attack, b.attack], ['HP', a.hp, b.hp], ['defense', a.defense, b.defense], ['seconds per attack', a.interval, b.interval],
+        ['crit %', a.crit * 100, b.crit * 100], ['crit damage', a.critDamage, b.critDamage], ['skill power', a.skill.power, b.skill.power]];
+      box.append(el('h2', HEROES[h].name), ...rows.filter(([, x, y]) => Math.abs(x - y) > 0.001)
+        .map(([k, x, y]) => el('p', `${k}: ${+x.toFixed(2)} → ${+y.toFixed(2)}`)), act('Equip', () => equip(p, uid, h), `Equipped on ${HEROES[h].name}.`));
+      return box;
+    });
+    root.className = 'heroes';
+    show('Item', toast(message), el('p', bankText(p, ['gold'])), card, ...heroes, el('button', 'Back', inventory));
+  }
+
+  let last = 0;
+  function frame(now) {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    score();
+    if (battle) for (const name of battle.events.splice(0)) audio.play(name);
+    if (app.state.current === 'playing') {
+      let result = null;
+      for (let i = 0; i < speed; i++) {
+        result = battle.update(dt) || result;
+        if (result === 'victory' || result === 'defeat') break;
+      }
+      hud();
+      if (result) commit();
+      if (result === 'victory' || result === 'defeat') app.finish(result === 'victory');
+    }
+    requestAnimationFrame(frame);
+  }
+
+  const slider = (label, key) => {
+    const wrap = el('label', label);
+    const input = el('input');
+    Object.assign(input, { type: 'range', min: 0, max: 100, value: app.data.settings[key] });
+    input.oninput = () => app.setSetting(key, Number(input.value));
+    wrap.append(input);
+    return wrap;
+  };
+  const settings = () => {
+    inSettings = true;
+    const speed = el('button', `Game speed: ${app.data.settings.speed}×`, () => {
+      const i = CONFIG.speeds.indexOf(app.data.settings.speed);
+      app.setSetting('speed', CONFIG.speeds[(i + 1) % CONFIG.speeds.length]);
+      settings();
+    });
+    const nodes = [slider('Master volume', 'master'), slider('Music', 'music'), slider('Sound effects', 'sfx'),
+      ...[['musicOn', 'Music'], ['sfxOn', 'Sound effects']].map(([key, label]) => el('button', `${label}: ${app.data.settings[key] ? 'on' : 'off'}`,
+        () => { app.setSetting(key, !app.data.settings[key]); settings(); })),
+      el('button', `Graphics: ${app.data.settings.quality}`, () => {
+        const list = ['low', 'medium', 'high'];
+        app.setSetting('quality', list[(list.indexOf(app.data.settings.quality) + 1) % 3]); settings();
+      }), speed];
+    if (document.fullscreenEnabled) {
+      nodes.push(el('button', 'Toggle fullscreen', () => {
+        const p = document.fullscreenElement
+          ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+        p.catch((e) => log.warn('Fullscreen refused', e.name));
+      }));
+    }
+    nodes.push(el('h2', 'Reset game'),
+      el('p', 'Progress reset deletes your game progress and keeps settings. Complete reset deletes settings too.'),
+      el('button', 'Reset game progress', () => confirmReset('progress')),
+      el('button', 'Complete reset', () => confirmReset('complete')));
+    if (CONFIG.debug) nodes.push(el('p', `Developer: save version ${CONFIG.saveVersion}`), el('button', 'Reload game', () => location.reload()));
+    nodes.push(el('button', 'Back', render));
+    show('Settings', ...nodes);
+  };
+
+  function confirmReset(kind) {
+    const complete = kind === 'complete';
+    const box = el('div');
+    box.className = 'dialog';
+    show(complete ? 'Complete reset?' : 'Reset game progress?',
+      box);
+    box.append(el('p', 'This deletes gold and all resources, heroes, levels, team, equipment, upgrades, research, towers, wall, campaign, waves and stored idle rewards.'),
+      el('p', complete ? 'It also resets volume and game speed, as on first launch.' : 'Your volume and game speed stay.'),
+      el('p', 'This cannot be undone.'));
+    root.append(
+      el('button', 'Cancel', settings),
+      el('button', complete ? 'Yes, erase everything' : 'Yes, reset progress', () => {
+        if (!app.reset(kind)) {
+          show('Reset failed', el('p', 'Nothing was changed. Storage may be unavailable or the save is from a newer version.'), el('button', 'Back', settings));
+          return;
+        }
+        // Drop what the screens were holding from before the reset.
+        battle = progress = undefined;
+        stageId = null;
+        message = '';
+        Object.assign(view, { slot: 'all', rarity: 'all', sort: 'rarity' });
+        render();
+      }));
+  }
+
+  const notices = {
+    corrupted: 'Your save was damaged, so a new one was started.',
+    newer: 'This save needs a newer game version. Changes will not be saved.',
+    unavailable: 'Storage is unavailable. Changes will not be saved.',
+  };
+
+  function render() {
+    inSettings = false;
+    message = '';
+    const s = app.state.current;
+    root.className = s === 'playing' ? 'battle' : '';
+    const toMenu = el('button', 'Main menu', app.menu);
+    if (s === 'loading') { progress = app.data.progress; battle = createBattle(progress, Math.random, stageId); }
+    if (s === 'menu') {
+      const nodes = [el('button', 'Play', () => { stageId = null; app.play(); }), el('button', 'Campaign', () => worldMap()), el('button', 'Heroes', roster), el('button', 'Defenses', defenses), el('button', 'Upgrades', () => upgrades()), el('button', 'Storehouse', () => storehouse()), el('button', 'Inventory', () => inventory()), el('button', 'Settings', settings)];
+      if (nativeApp) nodes.push(el('button', 'Exit', () => { app.shutdown(); nativeApp.exitApp(); }));
+      if (notices[app.status]) nodes.push(el('p', notices[app.status]));
+      show('Idle Kingdom Defense', ...nodes);
+    } else if (s === 'loading') show('Loading');
+    else if (s === 'playing') battlefield();
+    else if (s === 'paused') show('Paused', el('button', 'Resume', app.resume), toMenu);
+    else show(s === 'victory' ? 'Victory' : 'Defeat', el('p', s === 'victory' && battle.reward ? `Reward: ${priceText(battle.reward)}` : ''),
+      ...(s === 'victory' && battle.item ? [el('p', `Found: ${ITEMS[battle.item.id].name} (${RARITY[ITEMS[battle.item.id].rarity].name})`)] : []),
+      el('button', 'Play again', app.play), ...(stageId ? [el('button', 'World map', () => { app.menu(); worldMap(); })] : []), toMenu);
+  }
+
+  app.bus.on('state', () => { if (!inSettings || app.state.current !== 'menu') render(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { app.pause(); app.accrue(); audio.sleep(); }
+    else { audio.unlock(); greet(app.accrue()); }
+  });
+  app.bus.on('state', ({ to }) => { if (to === 'paused') commit(); });
+  window.addEventListener('pagehide', () => { if (['playing', 'paused'].includes(app.state.current)) commit(); app.accrue(); app.shutdown(); });
+  greet(app.start());
+  quality = app.data.settings.quality;
+  speed = app.data.settings.speed;
+  audio.apply(app.data.settings);
+  setInterval(app.accrue, 60000);
+  requestAnimationFrame(frame);
+} catch (e) {
+  fail(e);
+}
+})();</script></body></html>
