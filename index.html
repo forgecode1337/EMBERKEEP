@@ -48,7 +48,10 @@ label{flex-basis:100%;display:flex;justify-content:space-between;align-items:cen
 input{flex:0 1 320px;min-width:0;accent-color:var(--gold)}
 #screen.battle{gap:6px;padding:6px}
 .battle button{min-width:0;flex:1 1 30%;font-size:13px}
-@media(orientation:landscape) and (max-height:500px){canvas{width:auto;height:50vh}.battle button{flex:0 1 auto}.meter{flex-basis:40%}}
+/* preparation phase */
+#screen [hidden]{display:none}
+.battle button.start{flex-basis:100%;min-height:56px;font-size:24px;letter-spacing:2px}
+@media(orientation:landscape) and (max-height:500px){canvas{width:auto;height:50vh}.battle button{flex:0 1 auto}.battle button.start{flex-basis:100%}.meter{flex-basis:40%}}
 @keyframes rise{from{opacity:0;transform:translateY(8px)}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style></head>
@@ -94,7 +97,7 @@ const UPGRADES = Object.freeze({
 const RESEARCH = Object.freeze(['military', 'defense', 'economy']);
 
 const CONFIG = Object.freeze({
-  gameVersion: '0.13.0',
+  gameVersion: '0.14.0',
   saveVersion: 9,
   saveKey: 'ikd.save',
   debug: false, // set false for release
@@ -107,7 +110,7 @@ const CONFIG = Object.freeze({
     best: 1, items: Object.freeze([]), itemNext: 1, campaign: Object.freeze({ done: {} }), idle: Object.freeze({ last: 0, seconds: 0, away: 0, pending: {}, carry: {} }), structures: Object.freeze({}) }),
 });
 
-const BATTLE = Object.freeze({ castleX: 90, spawnX: 500, waveDelay: 3, scale: { hp: 1.16, damage: 1.09, gold: 1.12 } });
+const BATTLE = Object.freeze({ castleX: 90, spawnX: 500, scale: { hp: 1.16, damage: 1.09, gold: 1.12 } });
 // New enemy types only need an entry here and a place in WAVE_LIST.
 // armor reduces physical damage, resist reduces magic. special.kind: slam hits the target, breath hits everything.
 const BASE = {
@@ -763,17 +766,24 @@ function createBattle(p, rng = Math.random, stageId = null) {
   const b = { hp: 0, foes: [], shots: [], hits: [], queue: [], phase: 'prep', timer: 0, hurt: 0, guard: 0, guardPower: 0, events: [] };
   // Sound and effects listen to these; they never affect the rules.
   const emit = (name) => { if (b.events.length < 32) b.events.push(name); };
-  // Ground heroes block the road; the others stand on the wall.
-  b.heroes = p.formation.map((id, i) => ({ id, melee: !!HEROES[id].melee,
-    x: HEROES[id].melee ? 122 : 18 + i * 22, y: HEROES[id].melee ? 225 : 90, cool: 0, skillCool: 2, hp: 0 }));
+  // Ground heroes block the road; the others stand on the wall. Heroes already on the field keep their cooldowns.
+  function muster() {
+    b.heroes = p.formation.map((id, i) => Object.assign(
+      b.heroes?.find((h) => h.id === id) ?? { id, melee: !!HEROES[id].melee, cool: 0, skillCool: 2, hp: 0 },
+      { x: HEROES[id].melee ? 122 : 18 + i * 22, y: HEROES[id].melee ? 225 : 90 }));
+  }
   const cooldown = {};
   b.wall = { hp: 0, max: 0 };
   const statsOf = (h) => heroStats(p, h.id);
 
-  function prepare(delay) {
-    const wave = stage ? stage.waves[index] : WAVES[p.wave - 1];
+  const currentWave = () => (stage ? stage.waves[index] : WAVES[p.wave - 1]);
+
+  // Preparation: the next wave is loaded but nothing happens until start() is called.
+  function prepare() {
+    const wave = currentWave();
+    muster();
     b.queue = Object.entries(wave.enemies).flatMap(([type, n]) => Array(n).fill(type));
-    Object.assign(b, { hp: maxHp(p), phase: 'prep', timer: delay, shots: [], guard: 0 });
+    Object.assign(b, { hp: maxHp(p), phase: 'prep', timer: 0, shots: [], guard: 0 });
     for (const h of b.heroes) h.hp = statsOf(h).hp; // fallen heroes return each wave
     const level = p.structures.wall;
     b.wall.max = b.wall.hp = level ? defenseStats(p, 'wall').health : 0;
@@ -960,6 +970,17 @@ function createBattle(p, rng = Math.random, stageId = null) {
     b.hp += maxHp(p) - before;
     return true;
   };
+  // The only way into combat. Returns false if a wave is already running or the battle is over.
+  b.start = () => {
+    if (b.phase !== 'prep') return false;
+    b.phase = 'combat';
+    b.cleared = '';
+    emit('wave');
+    return true;
+  };
+  // Applies purchases and team changes made during preparation.
+  b.refresh = () => { if (b.phase === 'prep') prepare(); };
+  b.upcoming = () => Object.entries(currentWave().enemies);
   // Returns 'wave', 'victory', 'defeat' or null. A finished battle never reports again.
   b.update = (dt) => {
     if (b.phase === 'done') return null;
@@ -969,13 +990,9 @@ function createBattle(p, rng = Math.random, stageId = null) {
     for (const h of b.hits) { h.t -= dt; if (h.text) h.y -= 25 * dt; }
     if (b.intro && (b.intro.t -= dt) <= 0) b.intro = null;
     b.hits = b.hits.filter((h) => h.t > 0);
+    if (b.phase === 'prep') return null;
     b.timer -= dt;
-    if (b.phase === 'prep') {
-      if (b.timer > 0) return null;
-      b.phase = 'combat';
-      emit('wave');
-    }
-    const wave = stage ? stage.waves[index] : WAVES[p.wave - 1];
+    const wave = currentWave();
     if (b.queue.length && b.timer <= 0) {
       const type = b.queue.shift();
       spawn(type);
@@ -992,8 +1009,9 @@ function createBattle(p, rng = Math.random, stageId = null) {
     if (b.remaining()) return null;
     emit('waveDone');
     rewardWave();
+    const cleared = `${b.label()} cleared!`;
     if (stage) {
-      if (++index < stage.waves.length) { prepare(BATTLE.waveDelay); return 'wave'; }
+      if (++index < stage.waves.length) { b.cleared = cleared; prepare(); return 'wave'; }
       b.phase = 'done';
       const first = !p.campaign.done[stage.id];
       b.item = stageDrop(p, stage, first, rng);
@@ -1004,10 +1022,11 @@ function createBattle(p, rng = Math.random, stageId = null) {
     if (p.wave === LAST_WAVE) { b.phase = 'done'; p.wave = 1; return 'victory'; }
     p.wave++;
     p.best = Math.max(p.best, p.wave);
-    prepare(BATTLE.waveDelay);
+    b.cleared = cleared;
+    prepare();
     return 'wave';
   };
-  prepare(BATTLE.waveDelay);
+  prepare();
   return b;
 }
 // Original pixel sprites, facing left. # = body colour, k = dark, y = eye, w = bone/white, g = gold, r = crimson.
@@ -1404,7 +1423,7 @@ function draw(ctx, b, maxHealth, p, quality = 'medium') {
     }
   }
   if (b.intro) text(`${b.intro.name} approaches!`, 250, 60, 22);
-  if (b.phase === 'prep') text(b.stage ? 'Enemies are coming' : `Wave ${p.wave} is coming`, 260, 60, 22);
+  if (b.phase === 'prep') text(b.stage ? 'Prepare your defenses' : `Prepare for wave ${p.wave}`, 260, 60, 22);
 }
 // Lifecycle and the public interface that UI and future systems use.
 
@@ -1714,6 +1733,11 @@ try {
     .map(([r, n]) => `${n - p[r]} more ${r}`).join(' and ');
   app.bus.on('settings', (s) => { speed = s.speed; });
   const commit = () => { app.setProgress(progress); app.save(); };
+  const preparing = () => app.state.current === 'playing' && battle?.phase === 'prep';
+  // Screens opened during preparation edit a copy. Hand it to the waiting battle at once,
+  // so a later save (pause, app closed) cannot undo a purchase.
+  const sync = () => { if (preparing()) { Object.assign(progress, app.data.progress); battle.refresh(); } };
+  const keep = (p) => { app.setProgress(p); app.save(); sync(); };
 
   function battlefield() {
     const info = el('div'), health = meter(1, ''), chips = el('div');
@@ -1725,15 +1749,35 @@ try {
     const ctx = canvas.getContext('2d');
     const shopIds = ['speed', 'castle'];
     const shop = shopIds.map((k) =>
-      el('button', '', () => { if (battle.buy(k)) { commit(); hud(); } }));
+      el('button', '', () => { if (battle.buy(k)) { commit(); battle.refresh(); hud(); } }));
     const trainers = progress.formation.map((id) =>
-      el('button', '', () => { if (levelUp(progress, id)) { commit(); hud(); } }));
+      el('button', '', () => { if (levelUp(progress, id)) { commit(); battle.refresh(); hud(); } }));
     speed = app.data.settings.speed;
     const speedButton = el('button', `Speed ${speed}×`, () => {
       app.setSetting('speed', CONFIG.speeds[(CONFIG.speeds.indexOf(speed) + 1) % CONFIG.speeds.length]);
       speedButton.textContent = `Speed ${speed}×`;
     });
+    // Preparation controls, shown only between waves.
+    const start = el('button', '⚔️ BATTLE', () => { if (battle.start()) hud(); });
+    start.className = 'primary start';
+    const intel = el('div'), title = el('h2'), cleared = el('p'), enemies = el('p');
+    intel.className = 'dialog';
+    intel.append(cleared, title, enemies);
+    const links = el('nav');
+    links.append(...[['Upgrades', () => upgrades()], ['Heroes', roster], ['Defenses', defenses], ['Inventory', inventory], ['Storehouse', () => storehouse()]]
+      .map(([label, open]) => el('button', label, () => { message = ''; open(); })));
     hud = () => {
+      const waiting = battle.phase === 'prep';
+      for (const node of [start, intel, links]) node.hidden = !waiting;
+      if (waiting) {
+        const list = battle.upcoming().map(([type, n]) => {
+          const e = ENEMIES[type], traits = [e.boss && 'boss', e.flying && 'flying', e.armor && 'armored', e.magic && 'magic'].filter(Boolean);
+          return `${n}× ${e.name}${traits.length ? ` (${traits.join(', ')})` : ''}`;
+        }).join(', ');
+        for (const [node, text] of [[cleared, battle.cleared ?? ''], [title, `Next: ${battle.label()}`], [enemies, list]]) {
+          if (node.textContent !== text) node.textContent = text;
+        }
+      }
       const values = [battle.label(), `Enemies ${battle.remaining()}`, bankText(progress)];
       values.forEach((v, n) => {
         const chip = chips.children[n] ?? chips.appendChild(el('span'));
@@ -1756,7 +1800,7 @@ try {
       });
       draw(ctx, battle, maxHp(progress), progress, quality);
     };
-    root.replaceChildren(info, canvas, ...trainers, ...shop, speedButton, el('button', 'Pause', app.pause));
+    root.replaceChildren(info, canvas, start, intel, links, ...trainers, ...shop, speedButton, el('button', 'Pause', app.pause));
     hud();
   }
 
@@ -1771,7 +1815,7 @@ try {
     const act = (fn, id) => () => {
       if (!fn(p, id)) return;
       message = fn === toggle ? '' : `${HEROES[id].name}: purchase complete.`;
-      app.setProgress(p); app.save(); roster();
+      keep(p); roster();
     };
     const button = (label, fn, id, off) => Object.assign(el('button', label, act(fn, id)), { disabled: off });
     const cards = Object.entries(HEROES).map(([id, d]) => {
@@ -1817,7 +1861,7 @@ try {
         el('p', d.about));
       if (!max) card.append(el('p', `${level ? 'Next' : 'Level 1'}: ${describe(id, level + 1)}`));
       card.append(Object.assign(el('button', max ? 'Max level' : `${level ? 'Upgrade' : 'Build'}: ${priceText(price)}`, () => {
-        if (buyStructure(p, id)) { message = `${d.name}: purchase complete.`; app.setProgress(p); app.save(); defenses(); }
+        if (buyStructure(p, id)) { message = `${d.name}: purchase complete.`; keep(p); defenses(); }
       }), { disabled: max || locked || !canAfford(p, price) }));
       if (!max && !locked && !canAfford(p, price)) card.append(el('p', `Need ${shortfall(p, price)}`));
       return card;
@@ -1844,7 +1888,7 @@ try {
       card.append(Object.assign(el('button', max ? 'Max level' : priceText(price), () => {
         if (!buyUpgrade(p, id)) return;
         message = `${u.name}: purchase complete.`;
-        app.setProgress(p); app.save(); upgrades(tab);
+        keep(p); upgrades(tab);
       }), { disabled: max || !!locked || !canAfford(p, price) }));
       return card;
     });
@@ -1863,6 +1907,7 @@ try {
       el('p', ready.length ? `Ready: ${ready.map(line).join(', ')}` : 'Nothing to collect yet.'),
       Object.assign(el('button', 'Collect rewards', () => {
         const got = app.collect();
+        sync();
         message = got ? `Collected ${Object.entries(got).map(line).join(', ')}` : '';
         if (welcome) render();
         else storehouse();
@@ -1944,7 +1989,7 @@ try {
     if (!it) return inventory();
     const act = (label, fn, done, off) => Object.assign(el('button', label, () => {
       if (!fn()) return;
-      message = done; app.setProgress(p); app.save(); detail(uid);
+      message = done; keep(p); detail(uid);
     }), { disabled: off });
     const max = it.level >= RARITY[ITEMS[it.id].rarity].max, card = itemCard(it);
     card.append(act(max ? 'Max level' : `Upgrade: ${itemCost(it)} gold`, () => upgradeItem(p, uid), 'Upgraded.', max || p.gold < itemCost(it)));
@@ -1977,7 +2022,7 @@ try {
       watch(battle);
       for (const name of battle.events.splice(0)) if (!['arrow', 'hit', 'skill', 'enemy', 'tower', 'death'].includes(name)) audio.play(name);
     }
-    if (app.state.current === 'playing') {
+    if (app.state.current === 'playing' && root.className === 'battle') {
       let result = null;
       for (let i = 0; i < speed; i++) {
         result = battle.update(dt) || result;
