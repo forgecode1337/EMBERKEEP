@@ -51,6 +51,7 @@ input{flex:0 1 320px;min-width:0;accent-color:var(--gold)}
 /* preparation phase */
 #screen [hidden]{display:none}
 .battle button.start{flex-basis:100%;min-height:56px;font-size:24px;letter-spacing:2px}
+.battle button.locked:disabled{opacity:.7;border-style:dashed;border-color:var(--muted)}
 @media(orientation:landscape) and (max-height:500px){canvas{width:auto;height:50vh}.battle button{flex:0 1 auto}.battle button.start{flex-basis:100%}.meter{flex-basis:40%}}
 @keyframes rise{from{opacity:0;transform:translateY(8px)}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
@@ -97,7 +98,7 @@ const UPGRADES = Object.freeze({
 const RESEARCH = Object.freeze(['military', 'defense', 'economy']);
 
 const CONFIG = Object.freeze({
-  gameVersion: '0.14.0',
+  gameVersion: '0.15.0',
   saveVersion: 9,
   saveKey: 'ikd.save',
   debug: false, // set false for release
@@ -346,9 +347,13 @@ function add(p, resource, amount, type, source) {
   record(p, resource, gained, type, source);
   return true;
 }
+// Upgrades are locked while a wave is being fought. The app says when, from the battle phase.
+let upgradesLocked = () => false;
+const lockUpgradesWhile = (fn) => { upgradesLocked = fn; };
+
 // All or nothing: a price in several resources is checked in full before any is taken.
 function spend(p, cost, type, source) {
-  if (!canAfford(p, cost)) return false;
+  if (upgradesLocked() || !canAfford(p, cost)) return false;
   for (const [r, n] of Object.entries(cost)) {
     p[r] -= n;
     record(p, r, -n, type, source);
@@ -396,7 +401,7 @@ const canEquip = (p, uid, heroId) => {
   return !!it && !!p.heroes[heroId] && (ITEMS[it.id].classes?.includes(heroId) ?? true);
 };
 function equip(p, uid, heroId) {
-  if (!canEquip(p, uid, heroId)) return false;
+  if (upgradesLocked() || !canEquip(p, uid, heroId)) return false;
   const it = find(p, uid);
   for (const other of p.items) if (other.hero === heroId && ITEMS[other.id].slot === ITEMS[it.id].slot) other.hero = null;
   it.hero = heroId;
@@ -404,7 +409,7 @@ function equip(p, uid, heroId) {
 }
 function unequip(p, uid) {
   const it = find(p, uid);
-  if (!it?.hero) return false;
+  if (upgradesLocked() || !it?.hero) return false;
   it.hero = null;
   return true;
 }
@@ -474,6 +479,7 @@ function gainXp(hero, amount) {
   return levelled;
 }
 function toggle(p, id) {
+  if (upgradesLocked()) return false;
   const i = p.formation.indexOf(id);
   if (i >= 0) {
     if (p.formation.length === 1) return false;
@@ -966,7 +972,7 @@ function createBattle(p, rng = Math.random, stageId = null) {
   b.remaining = () => b.queue.length + b.foes.length;
   b.buy = (k) => {
     const before = maxHp(p);
-    if (b.phase === 'done' || !buyUpgrade(p, k)) return false;
+    if (b.phase !== 'prep' || !buyUpgrade(p, k)) return false;
     b.hp += maxHp(p) - before;
     return true;
   };
@@ -1733,6 +1739,8 @@ try {
     .map(([r, n]) => `${n - p[r]} more ${r}`).join(' and ');
   app.bus.on('settings', (s) => { speed = s.speed; });
   const commit = () => { app.setProgress(progress); app.save(); };
+  // Paused counts as fighting. Leaving for the main menu abandons the wave, which ends the lock.
+  lockUpgradesWhile(() => ['playing', 'paused'].includes(app.state.current) && battle?.phase === 'combat');
   const preparing = () => app.state.current === 'playing' && battle?.phase === 'prep';
   // Screens opened during preparation edit a copy. Hand it to the waiting battle at once,
   // so a later save (pause, app closed) cannot undo a purchase.
@@ -1765,10 +1773,15 @@ try {
     intel.append(cleared, title, enemies);
     const links = el('nav');
     links.append(...[['Upgrades', () => upgrades()], ['Heroes', roster], ['Defenses', defenses], ['Inventory', inventory], ['Storehouse', () => storehouse()]]
-      .map(([label, open]) => el('button', label, () => { message = ''; open(); })));
+      .map(([label, open]) => el('button', label, () => { if (battle.phase !== 'prep') return; message = ''; open(); })));
+    const notice = el('p', 'Upgrades available during preparation.');
     hud = () => {
       const waiting = battle.phase === 'prep';
-      for (const node of [start, intel, links]) node.hidden = !waiting;
+      start.hidden = intel.hidden = !waiting;
+      notice.hidden = waiting;
+      // Upgrade controls stay on screen during a wave, visibly locked.
+      for (const button of [...links.children, ...trainers, ...shop]) button.classList.toggle('locked', !waiting);
+      for (const button of links.children) button.disabled = !waiting;
       if (waiting) {
         const list = battle.upcoming().map(([type, n]) => {
           const e = ENEMIES[type], traits = [e.boss && 'boss', e.flying && 'flying', e.armor && 'armored', e.magic && 'magic'].filter(Boolean);
@@ -1790,17 +1803,17 @@ try {
       shopIds.forEach((k, i) => {
         const text = `${UPGRADES[k].name} ${progress.levels[k]}: ${cost(progress, k)} gold`;
         if (shop[i].textContent !== text) shop[i].textContent = text;
-        shop[i].disabled = progress.gold < cost(progress, k);
+        shop[i].disabled = !waiting || progress.gold < cost(progress, k);
       });
       progress.formation.forEach((id, i) => {
         const { level } = progress.heroes[id], max = level >= HERO_RULES.levelCap;
         const text = `${HEROES[id].name} ${level}: ${max ? 'max' : levelCost(level) + ' gold'}`;
         if (trainers[i].textContent !== text) trainers[i].textContent = text;
-        trainers[i].disabled = max || progress.gold < levelCost(level);
+        trainers[i].disabled = !waiting || max || progress.gold < levelCost(level);
       });
       draw(ctx, battle, maxHp(progress), progress, quality);
     };
-    root.replaceChildren(info, canvas, start, intel, links, ...trainers, ...shop, speedButton, el('button', 'Pause', app.pause));
+    root.replaceChildren(info, canvas, start, intel, notice, links, ...trainers, ...shop, speedButton, el('button', 'Pause', app.pause));
     hud();
   }
 
