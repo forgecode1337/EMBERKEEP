@@ -1479,23 +1479,51 @@ function createApp({ storage, log, now = Date.now }) {
   };
 }
 // All sound is synthesised with Web Audio, so there are no files to load or lose. Without Web Audio it stays silent.
-const SFX = { // [start Hz, end Hz, seconds, wave, loudness]
-  arrow: [900, 300, 0.08, 'triangle', 0.25], hit: [220, 80, 0.09, 'square', 0.15], skill: [300, 900, 0.3, 'sawtooth', 0.2],
-  crit: [1200, 600, 0.14, 'square', 0.2], enemy: [120, 60, 0.1, 'sawtooth', 0.18], death: [260, 40, 0.18, 'triangle', 0.22],
-  tower: [500, 150, 0.1, 'square', 0.12], boss: [90, 30, 0.4, 'sawtooth', 0.35], bossIn: [60, 180, 0.9, 'sawtooth', 0.35],
-  bossDown: [500, 50, 0.9, 'square', 0.3], wave: [330, 660, 0.25, 'triangle', 0.25], waveDone: [520, 1040, 0.3, 'sine', 0.3],
-  victory: [440, 1320, 0.8, 'triangle', 0.35], defeat: [330, 70, 1, 'triangle', 0.35], coin: [1000, 1500, 0.1, 'sine', 0.25],
-  upgrade: [500, 1000, 0.18, 'sine', 0.3], recruit: [390, 780, 0.45, 'triangle', 0.3], loot: [700, 1800, 0.5, 'sine', 0.3],
-  level: [600, 1200, 0.35, 'triangle', 0.25], heal: [520, 780, 0.35, 'sine', 0.2], click: [600, 500, 0.04, 'sine', 0.2],
-  open: [350, 550, 0.08, 'sine', 0.2], close: [550, 350, 0.08, 'sine', 0.2], tab: [700, 700, 0.05, 'sine', 0.2], error: [150, 110, 0.2, 'square', 0.2],
+// Each sound is a list of layers: [start Hz, end Hz, seconds, wave or 'noise', loudness, delay].
+const L = (from, to, sec, wave, loud, delay = 0) => [from, to, sec, wave, loud, delay];
+const bell = (f, loud = 0.18) => [L(f, f, 0.35, 'sine', loud), L(f * 1.5, f * 1.5, 0.35, 'sine', loud * 0.7, 0.07), L(f * 2, f * 2, 0.4, 'sine', loud * 0.5, 0.14)];
+const SFX = {
+  roland: [L(5000, 900, 0.12, 'noise', 0.22), L(1900, 1500, 0.09, 'triangle', 0.12, 0.05), L(140, 90, 0.07, 'square', 0.08)],
+  lyra: [L(520, 140, 0.07, 'triangle', 0.25), L(2500, 6000, 0.1, 'noise', 0.12, 0.02)],
+  eldric: [L(280, 1100, 0.18, 'sawtooth', 0.09), L(560, 1700, 0.18, 'sine', 0.12, 0.03)],
+  seraphine: bell(660, 0.14),
+  magnus: [L(190, 180, 0.04, 'square', 0.14), L(3000, 1200, 0.05, 'noise', 0.14), L(1250, 1200, 0.1, 'triangle', 0.12, 0.06)],
+  'roland-skill': [L(6000, 300, 0.3, 'noise', 0.3), L(200, 60, 0.3, 'square', 0.18)],
+  'lyra-skill': [L(400, 1600, 0.15, 'triangle', 0.2), L(2000, 8000, 0.25, 'noise', 0.18, 0.1)],
+  'eldric-skill': [L(100, 900, 0.45, 'sawtooth', 0.18), L(1800, 200, 0.4, 'noise', 0.2, 0.2)],
+  'seraphine-skill': bell(523, 0.24),
+  'magnus-skill': [L(110, 220, 0.35, 'square', 0.16), L(900, 900, 0.08, 'square', 0.12, 0.15), L(900, 900, 0.08, 'square', 0.12, 0.3)],
+  goblin: [L(620, 380, 0.09, 'square', 0.1)], skeleton: [L(3500, 2500, 0.04, 'noise', 0.2), L(3000, 2000, 0.04, 'noise', 0.16, 0.06)],
+  orc: [L(170, 90, 0.16, 'sawtooth', 0.18)], wolf: [L(300, 160, 0.08, 'sawtooth', 0.14), L(1500, 500, 0.09, 'noise', 0.14)],
+  troll: [L(100, 45, 0.25, 'sawtooth', 0.22)], darkmage: [L(900, 200, 0.25, 'sine', 0.16), L(905, 210, 0.25, 'sawtooth', 0.05)],
+  wyvern: [L(1400, 600, 0.18, 'sawtooth', 0.09)], golem: [L(500, 80, 0.25, 'noise', 0.32), L(80, 40, 0.2, 'square', 0.14)],
+  king: [L(150, 70, 0.35, 'sawtooth', 0.28), L(900, 200, 0.2, 'noise', 0.2)], golemlord: [L(400, 50, 0.55, 'noise', 0.4), L(60, 28, 0.5, 'square', 0.24)],
+  dragon: [L(220, 55, 0.6, 'sawtooth', 0.26), L(2500, 300, 0.6, 'noise', 0.24)],
+  death: [L(260, 40, 0.18, 'triangle', 0.2)], hurt: [L(1600, 500, 0.05, 'noise', 0.12)], castle: [L(350, 70, 0.22, 'noise', 0.3), L(90, 45, 0.18, 'triangle', 0.25)],
+  step: [L(300, 120, 0.05, 'noise', 0.07)], flap: [L(700, 250, 0.1, 'noise', 0.06)],
+  impact: [L(2200, 600, 0.06, 'noise', 0.14)], explosion: [L(1800, 60, 0.45, 'noise', 0.35), L(110, 35, 0.35, 'sine', 0.3)], magic: [L(1400, 400, 0.15, 'sine', 0.14)],
+  tower: [L(500, 150, 0.1, 'square', 0.1), L(2500, 1000, 0.05, 'noise', 0.08)],
+  arrow: [L(900, 300, 0.08, 'triangle', 0.2)], hit: [L(220, 80, 0.09, 'square', 0.12)], skill: [L(300, 900, 0.3, 'sawtooth', 0.15)],
+  crit: [L(1200, 600, 0.14, 'square', 0.16)], enemy: [L(120, 60, 0.1, 'sawtooth', 0.15)], boss: [L(90, 30, 0.4, 'sawtooth', 0.3)],
+  bossIn: [L(60, 180, 0.9, 'sawtooth', 0.3), L(200, 2000, 0.9, 'noise', 0.15)], bossDown: [L(500, 50, 0.9, 'square', 0.25), L(1500, 60, 0.9, 'noise', 0.25)],
+  wave: [L(330, 330, 0.15, 'triangle', 0.22), L(495, 495, 0.3, 'triangle', 0.22, 0.15)], waveDone: bell(520),
+  victory: bell(440, 0.3), defeat: [L(330, 70, 1, 'triangle', 0.3)], coin: [L(988, 988, 0.08, 'square', 0.1), L(1319, 1319, 0.2, 'square', 0.1, 0.07)],
+  upgrade: bell(500, 0.22), recruit: bell(390, 0.25), loot: bell(880), level: bell(600), heal: bell(587, 0.13),
+  click: [L(600, 500, 0.04, 'sine', 0.2)], open: [L(350, 550, 0.08, 'sine', 0.18)], close: [L(550, 350, 0.08, 'sine', 0.18)],
+  tab: [L(700, 700, 0.05, 'sine', 0.18)], error: [L(150, 110, 0.2, 'square', 0.18)], warn: [L(440, 440, 0.1, 'square', 0.14), L(330, 330, 0.18, 'square', 0.14, 0.12)],
 };
-const TRACKS = { // [seconds per note, wave, notes as semitones above A3; null rests]
-  menu: [0.45, 'triangle', [0, 7, 12, 7, 3, 10, 15, 10]], kingdom: [0.4, 'sine', [3, 7, 10, 15, 5, 8, 12, 8]],
-  battle: [0.24, 'triangle', [0, 0, 7, 0, 3, 3, 10, 7]], boss: [0.18, 'sawtooth', [-12, -12, -11, -12, -6, -12, -11, -5]],
-  victory: [0.3, 'triangle', [3, 7, 10, 15, null, 10, 15, null]], defeat: [0.6, 'sine', [0, -2, -4, -5, null, null, null, null]],
+// [seconds per note, wave, melody, bass]: semitones above A3; null rests. Each loops without a gap.
+const n_ = null;
+const TRACKS = {
+  menu: [0.36, 'triangle', [0, 4, 7, 12, 11, 7, 9, n_, 5, 9, 12, 17, 16, 12, 14, n_], [0, -5, -7, -5]],
+  kingdom: [0.4, 'sine', [7, 9, 12, n_, 9, 7, 4, n_, 5, 7, 9, n_, 7, 4, 2, n_], [0, -3, -7, -5]],
+  battle: [0.2, 'triangle', [0, 3, 7, 12, 10, 7, 3, 7, -2, 2, 5, 10, 8, 5, 7, n_], [0, 0, -2, -5]],
+  boss: [0.17, 'sawtooth', [0, n_, 1, 0, 6, n_, 5, 1, 0, n_, 1, 0, 8, 7, 6, 1], [-12, -11, -12, -6]],
+  victory: [0.28, 'triangle', [3, 7, 10, 15, n_, 10, 15, 19, 15, n_, n_, n_], [3, 8, 10]],
+  defeat: [0.6, 'sine', [0, -2, -4, -5, n_, -7, n_, n_], [-12, -17]],
 };
 function createAudio() {
-  let ctx, music, sfx, track, voice, timer, step = 0, next = 0, settings;
+  let ctx, out, music, sfx, noise, track, voice, timer, step = 0, next = 0, settings, live = 0;
   const lastPlayed = {};
   const level = () => {
     if (!ctx || !settings) return;
@@ -1503,42 +1531,57 @@ function createAudio() {
     music.gain.value = settings.musicOn ? (master * settings.music) / 100 : 0;
     sfx.gain.value = settings.sfxOn ? (master * settings.sfx) / 100 : 0;
   };
-  function tone(out, from, to, seconds, type, loud, at) {
-    const osc = ctx.createOscillator(), gain = ctx.createGain();
-    osc.type = type;
-    osc.frequency.setValueAtTime(from, at);
-    osc.frequency.exponentialRampToValueAtTime(to, at + seconds);
-    gain.gain.setValueAtTime(loud, at);
-    gain.gain.exponentialRampToValueAtTime(0.001, at + seconds);
-    osc.connect(gain).connect(out);
-    osc.start(at);
-    osc.stop(at + seconds);
+  function tone(dest, [from, to, seconds, type, loud, delay = 0], at) {
+    const gain = ctx.createGain(), t = at + delay;
+    let src, filter;
+    if (type === 'noise') {
+      src = ctx.createBufferSource(); src.buffer = noise;
+      filter = ctx.createBiquadFilter(); filter.type = 'lowpass';
+    } else { src = ctx.createOscillator(); src.type = type; }
+    const pitch = filter ? filter.frequency : src.frequency;
+    pitch.setValueAtTime(from, t);
+    pitch.exponentialRampToValueAtTime(to, t + seconds);
+    gain.gain.setValueAtTime(0.001, t);
+    gain.gain.exponentialRampToValueAtTime(loud, t + 0.008); // soft start avoids clicks
+    gain.gain.exponentialRampToValueAtTime(0.001, t + seconds);
+    if (filter) src.connect(filter).connect(gain); else src.connect(gain);
+    gain.connect(dest);
+    live++;
+    src.onended = () => { live--; gain.disconnect(); };
+    src.start(t);
+    src.stop(t + seconds + 0.02);
   }
   function schedule() {
     if (!track || ctx.state !== 'running') return;
-    const [pace, type, notes] = TRACKS[track];
-    for (next = Math.max(next, ctx.currentTime); next < ctx.currentTime + 0.5; next += pace) {
-      const n = notes[step++ % notes.length];
-      if (n !== null) tone(voice, 220 * 2 ** (n / 12), 220 * 2 ** (n / 12), pace * 1.6, type, type === 'sawtooth' ? 0.08 : 0.14, next);
+    const [pace, type, notes, bass] = TRACKS[track], hz = (n) => 220 * 2 ** (n / 12);
+    for (next = Math.max(next, ctx.currentTime); next < ctx.currentTime + 0.5; next += pace, step++) {
+      const n = notes[step % notes.length];
+      if (n !== null) tone(voice, L(hz(n), hz(n), pace * 1.5, type, type === 'sawtooth' ? 0.07 : 0.13), next);
+      if (step % 4 === 0) { const low = hz(bass[(step / 4) % bass.length] - 12); tone(voice, L(low, low, pace * 3.6, 'triangle', 0.16), next); }
+      if ((track === 'battle' || track === 'boss') && step % 2 === 0) tone(voice, L(step % 4 ? 6000 : 400, 100, 0.05, 'noise', 0.07), next);
     }
   }
   return {
     apply(s) { settings = s; level(); },
-    // Browsers only allow sound after a touch or click.
+    // Browsers only allow sound after a touch, click or key press.
     unlock() {
       try {
         if (!ctx) {
           const Context = globalThis.AudioContext ?? globalThis.webkitAudioContext;
           if (!Context) return;
           ctx = new Context();
-          music = ctx.createGain();
-          sfx = ctx.createGain();
-          music.connect(ctx.destination);
-          sfx.connect(ctx.destination);
+          out = ctx.createDynamicsCompressor(); // keeps stacked sounds from clipping
+          out.threshold.value = -12; out.ratio.value = 12;
+          out.connect(ctx.destination);
+          music = ctx.createGain(); sfx = ctx.createGain();
+          music.connect(out); sfx.connect(out);
+          noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+          const data = noise.getChannelData(0);
+          for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
           level();
           timer = setInterval(schedule, 150);
         }
-        ctx.resume();
+        ctx.resume()?.catch?.(() => {});
       } catch { ctx = undefined; }
     },
     sleep() { ctx?.suspend(); },
@@ -1547,7 +1590,7 @@ function createAudio() {
       if (!ctx || name === track) return;
       voice?.gain.setTargetAtTime(0, ctx.currentTime, 0.2);
       const old = voice;
-      if (old) setTimeout(() => old.disconnect(), 1500);
+      if (old) setTimeout(() => old.disconnect(), 2500);
       voice = ctx.createGain();
       voice.gain.value = 0;
       voice.gain.setTargetAtTime(1, ctx.currentTime, 0.3);
@@ -1557,12 +1600,46 @@ function createAudio() {
       next = 0;
     },
     play(name) {
-      if (ctx?.state !== 'running' || !SFX[name]) return;
+      if (ctx?.state !== 'running' || !SFX[name] || live > 24) return;
       const now = ctx.currentTime;
-      if (now - (lastPlayed[name] ?? -1) < 0.09) return; // stops crowds of identical sounds
+      const gap = name === 'step' || name === 'flap' ? 0.3 : name === 'hurt' || name === 'castle' ? 0.18 : 0.09;
+      if (now - (lastPlayed[name] ?? -1) < gap) return; // stops crowds of identical sounds
       lastPlayed[name] = now;
-      tone(sfx, ...SFX[name], now);
+      try { for (const layer of SFX[name]) tone(sfx, layer, now); } catch { /* a failed sound must not stop the game */ }
     },
+  };
+}
+// Works out what happened by comparing the battle with the last frame. It only reads the battle.
+function createSoundWatcher(play) {
+  let battle, heroes, foes, shots, hurt;
+  const kind = (f) => f.e.shape ?? f.type;
+  return (b) => {
+    if (b !== battle) { battle = b; heroes = new Map(); foes = new Map(); shots = new Set(); hurt = b.hurt; }
+    for (const h of b.heroes) {
+      const old = heroes.get(h);
+      if (old) {
+        if (h.skillCool > old.skill + 1) play(`${h.id}-skill`);
+        else if (h.swing > old.swing + 0.05) play(h.id);
+        if (h.hp < old.hp - 0.5) play('hurt');
+      }
+      heroes.set(h, { swing: h.swing, skill: h.skillCool, hp: h.hp });
+    }
+    for (const [f] of foes) if (f.dead) { play(f.e.boss ? kind(f) : 'death'); foes.delete(f); }
+    for (const f of b.foes) {
+      const old = foes.get(f);
+      if (old) {
+        if (f.swing > old.swing + 0.05 || (f.e.special && f.special > old.special + 1)) play(kind(f));
+        if (f.flash > old.flash + 0.05) play('hurt');
+        if (f.x < old.x - 0.01) play(f.e.flying ? 'flap' : 'step');
+      }
+      foes.set(f, { swing: f.swing, special: f.special, flash: f.flash, x: f.x });
+    }
+    const flying = new Set(b.shots);
+    for (const s of shots) if (!flying.has(s)) play(s.splash ? 'explosion' : s.magic ? 'magic' : 'impact');
+    for (const s of flying) if (!shots.has(s) && s.air !== undefined) play('tower');
+    shots = flying;
+    if (b.hurt > hurt + 0.05) play('castle');
+    hurt = b.hurt;
   };
 }
 
@@ -1619,7 +1696,7 @@ try {
     const button = event.target.closest('button');
     if (!button) return;
     const label = button.textContent;
-    audio.play(button.disabled ? 'error' : label === 'Back' || label === 'Cancel' ? 'close' : button.closest('nav') ? 'tab' : label.startsWith('Yes') ? 'coin' : 'click');
+    audio.play(button.disabled ? 'error' : label === 'Back' || label === 'Cancel' ? 'close' : button.closest('nav') ? 'tab' : label.startsWith('Yes') || label.startsWith('Collect') ? 'coin' : /reset/i.test(label) ? 'warn' : 'click');
   });
   // The music follows whatever is on screen.
   function score() {
@@ -1888,12 +1965,18 @@ try {
     show('Item', toast(message), el('p', bankText(p, ['gold'])), card, ...heroes, el('button', 'Back', inventory));
   }
 
+  const watch = createSoundWatcher((name) => audio.play(name));
+  document.addEventListener('keydown', () => audio.unlock());
   let last = 0;
   function frame(now) {
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     score();
-    if (battle) for (const name of battle.events.splice(0)) audio.play(name);
+    // The watcher gives these actions their own sounds, so their generic versions are skipped.
+    if (battle) {
+      watch(battle);
+      for (const name of battle.events.splice(0)) if (!['arrow', 'hit', 'skill', 'enemy', 'tower', 'death'].includes(name)) audio.play(name);
+    }
     if (app.state.current === 'playing') {
       let result = null;
       for (let i = 0; i < speed; i++) {
