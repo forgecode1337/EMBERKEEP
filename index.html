@@ -54,30 +54,47 @@ input{flex:0 1 320px;min-width:0;accent-color:var(--gold)}
 .battle button.locked:disabled{opacity:.7;border-style:dashed;border-color:var(--muted)}
 /* Landscape is the main layout. These battle wrappers vanish in portrait, so everything there stacks in one column. */
 .field,.side,.scroll,.foot{display:contents}
+.hud .status{display:none}
 @media(orientation:landscape){
   #screen{max-width:1200px}
-  /* battlefield on the left, controls on the right, no page scrolling */
-  #screen.battle{display:grid;max-width:none;height:calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom));height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-    grid-template-columns:minmax(0,calc((100dvh - 80px)*1.6)) clamp(210px,25vw,340px);grid-template-rows:minmax(0,1fr);justify-content:center;align-content:stretch;overflow:hidden}
-  .battle .field,.battle .side{display:flex;flex-direction:column;gap:6px;min-width:0;min-height:0}
-  .battle .field{justify-content:center}
-  .battle .hud{flex:none}
-  /* the picture keeps its 8:5 shape inside whatever box is left for it */
-  .battle canvas{flex:0 1 auto;min-height:0;max-width:none;object-fit:contain;border:0}
-  .battle .scroll{display:flex;flex:1;flex-wrap:wrap;gap:6px;align-content:flex-start;min-height:0;overflow-y:auto;padding-bottom:4px}
-  .battle .scroll button{flex:1 1 40%}
-  .battle .foot{display:flex;gap:6px;padding-bottom:4px}
-  .battle .foot button{flex:1}
-  .battle .side>button.start{flex:none;align-self:stretch}
-  .battle .dialog{padding:var(--gap)}
+  /* Floating HUD: resources top-left, wave top-centre, controls top-right, features bottom-left, BATTLE bottom-right.
+     The top strip keeps panels off the boss bar; the bottom panels only reach over the cliff edge. */
+  #screen.battle{--top:60px;--dock:60px;--battle:148px;--panel:#151515c4;display:block;position:relative;max-width:none;padding:0;overflow:hidden;
+    height:calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom));height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
+  .battle canvas{position:absolute;left:0;top:var(--top);width:100%;max-width:none;height:calc(100% - var(--top) - max(0px,var(--dock) - 5dvh));aspect-ratio:auto;object-fit:contain;object-position:center bottom;border:0}
+  .battle .field>.hud{display:contents}
+  .battle .hud>.hud{display:flex;flex-wrap:nowrap;justify-content:center;align-items:flex-start;position:absolute;z-index:1;left:6px;right:6px;top:4px;pointer-events:none}
+  .battle .hud span{background:var(--panel);white-space:nowrap}
+  .battle .hud .wave{order:1}
+  .battle .hud .status{display:block;order:2;color:var(--gold-hi)}
+  .battle .hud .count{order:3}
+  .battle .hud .bank{position:absolute;left:0;top:0;max-width:calc(50% - 145px);white-space:pre-wrap;text-align:left}
+  .battle .meter{position:absolute;z-index:1;left:50%;transform:translateX(-50%);top:36px;width:min(320px,40%);background:var(--panel);line-height:1.3}
+  .battle .foot{display:flex;gap:4px;position:absolute;z-index:2;top:4px;right:6px}
+  .battle .foot button{width:66px;padding:2px;background:var(--panel)}
+  .battle .dialog{position:absolute;z-index:1;left:50%;transform:translateX(-50%);top:var(--top);flex-direction:row;gap:12px;justify-content:center;
+    width:max-content;max-width:92%;padding:3px 12px;background:var(--panel);box-shadow:none;animation:none;pointer-events:none}
+  .battle .dialog h2{display:none}
+  .battle .dialog p{flex:0 1 auto}
+  .battle .scroll{display:flex;gap:4px;align-items:flex-end;position:absolute;z-index:2;left:6px;bottom:2px;max-width:calc(100% - var(--battle) - 18px);overflow-x:auto;padding-bottom:4px}
+  .battle .scroll nav{display:contents}
+  .battle .scroll p{flex:0 0 132px;align-self:center;font-size:12px;line-height:1.25;background:var(--panel);padding:4px}
+  .battle .scroll button{flex:0 0 auto;min-width:62px;max-width:90px;min-height:48px;padding:2px 4px;line-height:1.15;background:#292929d9}
+  .battle .scroll button:disabled{background:var(--panel)}
+  .battle .side>button.start{position:absolute;z-index:2;right:6px;bottom:6px;width:var(--battle);min-height:56px;white-space:nowrap}
+  .battle .start[hidden]~.scroll{max-width:calc(100% - 12px)}
 }
 @media(orientation:landscape) and (max-height:500px){
   :root{--tap:40px}
   h1{font-size:28px}
-  .battle{font-size:13px}
-  .battle h2{font-size:15px}
-  .battle button{font-size:12px}
-  .battle .side>button.start{min-height:48px;font-size:20px}
+  .battle{font-size:12px}
+  #screen.battle{--top:49px;--dock:50px;--battle:120px}
+  .battle .meter{top:29px}
+  .battle .dialog{top:calc(var(--top) + 3px)}
+  .battle .scroll button{min-height:44px}
+  .battle .side>button.start{min-height:52px}
+  .battle button{font-size:11px}
+  .battle .side>button.start{font-size:19px;letter-spacing:1px}
   .battle .hud span{padding:0 6px}
 }
 @keyframes rise{from{opacity:0;transform:translateY(8px)}}
@@ -125,7 +142,7 @@ const UPGRADES = Object.freeze({
 const RESEARCH = Object.freeze(['military', 'defense', 'economy']);
 
 const CONFIG = Object.freeze({
-  gameVersion: '0.16.0',
+  gameVersion: '0.17.0',
   saveVersion: 9,
   saveKey: 'ikd.save',
   debug: false, // set false for release
@@ -1818,9 +1835,9 @@ try {
           if (node.textContent !== text) node.textContent = text;
         }
       }
-      const values = [battle.label(), `Enemies ${battle.remaining()}`, bankText(progress)];
+      const values = [battle.label(), `Enemies ${battle.remaining()}`, bankText(progress), waiting ? 'Preparation' : 'Battle'];
       values.forEach((v, n) => {
-        const chip = chips.children[n] ?? chips.appendChild(el('span'));
+        const chip = chips.children[n] ?? chips.appendChild(Object.assign(el('span'), { className: ['wave', 'count', 'bank', 'status'][n] }));
         if (chip.textContent === v) return;
         if (n === 2 && chip.textContent) chip.animate?.([{ color: '#F3D78C' }, { color: '#D8D8D8' }], 400);
         chip.textContent = v;
@@ -1841,8 +1858,11 @@ try {
       draw(ctx, battle, maxHp(progress), progress, quality);
     };
     const wrap = (name, ...nodes) => { const node = el('div'); node.className = name; node.append(...nodes); return node; };
+    const dock = wrap('scroll', notice, links, ...trainers, ...shop);
+    // A mouse wheel moves the feature strip sideways when it is wider than the screen.
+    dock.onwheel = (event) => { dock.scrollLeft += event.deltaY; };
     root.replaceChildren(wrap('field', info, canvas),
-      wrap('side', start, wrap('scroll', intel, notice, links, ...trainers, ...shop), wrap('foot', speedButton, el('button', 'Pause', app.pause))));
+      wrap('side', start, intel, dock, wrap('foot', speedButton, el('button', 'Pause', app.pause))));
     hud();
   }
 
