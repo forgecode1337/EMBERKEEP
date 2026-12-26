@@ -52,7 +52,34 @@ input{flex:0 1 320px;min-width:0;accent-color:var(--gold)}
 #screen [hidden]{display:none}
 .battle button.start{flex-basis:100%;min-height:56px;font-size:24px;letter-spacing:2px}
 .battle button.locked:disabled{opacity:.7;border-style:dashed;border-color:var(--muted)}
-@media(orientation:landscape) and (max-height:500px){canvas{width:auto;height:50vh}.battle button{flex:0 1 auto}.battle button.start{flex-basis:100%}.meter{flex-basis:40%}}
+/* Landscape is the main layout. These battle wrappers vanish in portrait, so everything there stacks in one column. */
+.field,.side,.scroll,.foot{display:contents}
+@media(orientation:landscape){
+  #screen{max-width:1200px}
+  /* battlefield on the left, controls on the right, no page scrolling */
+  #screen.battle{display:grid;max-width:none;height:calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom));height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    grid-template-columns:minmax(0,calc((100dvh - 80px)*1.6)) clamp(210px,25vw,340px);grid-template-rows:minmax(0,1fr);justify-content:center;align-content:stretch;overflow:hidden}
+  .battle .field,.battle .side{display:flex;flex-direction:column;gap:6px;min-width:0;min-height:0}
+  .battle .field{justify-content:center}
+  .battle .hud{flex:none}
+  /* the picture keeps its 8:5 shape inside whatever box is left for it */
+  .battle canvas{flex:0 1 auto;min-height:0;max-width:none;object-fit:contain;border:0}
+  .battle .scroll{display:flex;flex:1;flex-wrap:wrap;gap:6px;align-content:flex-start;min-height:0;overflow-y:auto;padding-bottom:4px}
+  .battle .scroll button{flex:1 1 40%}
+  .battle .foot{display:flex;gap:6px;padding-bottom:4px}
+  .battle .foot button{flex:1}
+  .battle .side>button.start{flex:none;align-self:stretch}
+  .battle .dialog{padding:var(--gap)}
+}
+@media(orientation:landscape) and (max-height:500px){
+  :root{--tap:40px}
+  h1{font-size:28px}
+  .battle{font-size:13px}
+  .battle h2{font-size:15px}
+  .battle button{font-size:12px}
+  .battle .side>button.start{min-height:48px;font-size:20px}
+  .battle .hud span{padding:0 6px}
+}
 @keyframes rise{from{opacity:0;transform:translateY(8px)}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style></head>
@@ -98,7 +125,7 @@ const UPGRADES = Object.freeze({
 const RESEARCH = Object.freeze(['military', 'defense', 'economy']);
 
 const CONFIG = Object.freeze({
-  gameVersion: '0.15.0',
+  gameVersion: '0.16.0',
   saveVersion: 9,
   saveKey: 'ikd.save',
   debug: false, // set false for release
@@ -1813,7 +1840,9 @@ try {
       });
       draw(ctx, battle, maxHp(progress), progress, quality);
     };
-    root.replaceChildren(info, canvas, start, intel, notice, links, ...trainers, ...shop, speedButton, el('button', 'Pause', app.pause));
+    const wrap = (name, ...nodes) => { const node = el('div'); node.className = name; node.append(...nodes); return node; };
+    root.replaceChildren(wrap('field', info, canvas),
+      wrap('side', start, wrap('scroll', intel, notice, links, ...trainers, ...shop), wrap('foot', speedButton, el('button', 'Pause', app.pause))));
     hud();
   }
 
