@@ -59,7 +59,7 @@ input{flex:0 1 320px;min-width:0;accent-color:var(--gold)}
 .battle button.locked:disabled{opacity:.7;border-style:dashed;border-color:var(--muted)}
 /* Landscape is the main layout. These battle wrappers vanish in portrait, so everything there stacks in one column. */
 .field,.side,.scroll,.foot{display:contents}
-.hud .status,.backdrop,.battle button.fs{display:none}
+.hud .status,.backdrop,.battle button.wide,.icon svg,.icon img,.icon .badge,.sectionbar,.tip{display:none}
 @media(orientation:landscape){
   body{overscroll-behavior:none}
   #screen{max-width:1200px;padding:var(--gap)}
@@ -79,7 +79,6 @@ input{flex:0 1 320px;min-width:0;accent-color:var(--gold)}
   .battle .meter{position:absolute;z-index:1;left:50%;transform:translateX(-50%);top:27px;width:min(320px,40%);background:var(--panel);font-size:12px;line-height:1.25}
   .battle .foot{display:flex;gap:4px;position:absolute;z-index:2;top:2px;right:2px}
   .battle .foot button{width:58px;min-height:44px;padding:2px;background:var(--panel)}
-  .battle button.fs{display:block;width:44px;font-size:20px}
   .battle .dialog{position:absolute;z-index:1;left:50%;transform:translateX(-50%);top:var(--top);flex-direction:row;gap:12px;justify-content:center;
     width:max-content;max-width:92%;padding:3px 12px;background:var(--panel);box-shadow:none;animation:none;pointer-events:none}
   .battle .dialog h2{display:none}
@@ -102,11 +101,39 @@ input{flex:0 1 320px;min-width:0;accent-color:var(--gold)}
   .battle .hud .wave,.battle .hud .status,.battle .hud .count{font-size:11px;padding:0 4px}
   .battle .hud .bank{max-width:calc(50% - 124px);font-size:11px;line-height:1.3;padding:0 4px}
   .battle .foot button{width:50px;min-height:40px}
-  .battle button.fs{width:38px}
   .battle .side>button.start{min-height:50px}
   .battle button{font-size:11px}
   .battle .side>button.start{font-size:19px;letter-spacing:1px}
   .battle .hud span{padding:0 6px}
+}
+/* Icon-only navigation, part of the landscape HUD. Names appear as tooltips. */
+@media(orientation:landscape){
+  .icon .label{display:none}
+  .icon svg,.icon img{display:block;width:32px;height:32px;image-rendering:pixelated;pointer-events:none}
+  .icon .badge{display:block;font:700 10px/1.1 var(--head);pointer-events:none}
+  .icon .badge:empty{display:none}
+  .battle .scroll button.icon,.sectionbar button.icon,.battle .foot button.icon{display:flex;flex-direction:column;align-items:center;justify-content:center;
+    flex:0 0 44px;width:44px;min-width:44px;max-width:44px;min-height:48px;padding:1px;-webkit-touch-callout:none}
+  .battle .foot button.icon{min-height:44px;position:relative}
+  .foot .icon .badge{position:absolute;right:1px;bottom:0;padding:0 2px;background:#000c}
+  .icon:disabled svg,.icon:disabled img{filter:grayscale(1) brightness(.75)}
+  .battle button.icon:active:enabled,.sectionbar button.icon:active{transform:translateY(3px) scale(.94);background:#000c;box-shadow:none}
+  .battle button.icon.selected,.sectionbar button.icon.selected{border-color:var(--gold-hi);background:#6b521fe6;box-shadow:inset 0 0 0 1px var(--gold-hi)}
+  .battle .scroll .gap{margin-left:6px}
+  .battle .scroll p{font-size:0;padding:4px}
+  .battle .scroll p::after{content:'🔒';font-size:16px}
+  .sectionbar{display:flex;flex-wrap:nowrap;gap:3px;position:fixed;z-index:3;left:calc(2px + env(safe-area-inset-left));bottom:calc(2px + env(safe-area-inset-bottom));
+    max-width:calc(100% - 4px);overflow-x:auto;background:var(--bg);padding:2px}
+  #screen:has(>.sectionbar){padding-bottom:60px}
+  .tip{display:block;position:fixed;z-index:9;max-width:220px;padding:4px 8px;background:var(--bg);border:2px solid var(--gold);border-radius:var(--radius);
+    font:700 13px var(--head);color:var(--gold-hi);pointer-events:none;box-shadow:0 3px 0 #000}
+  .tip[hidden]{display:none}
+}
+@media(orientation:landscape) and (max-height:500px){
+  .battle .scroll button.icon,.sectionbar button.icon{flex-basis:42px;width:42px;min-width:42px;max-width:42px;min-height:44px}
+  .battle .foot button.icon{width:37px;min-width:37px;max-width:37px;flex-basis:37px;min-height:40px}
+  .icon svg,.icon img{width:28px;height:28px}
+  .battle .scroll .gap{margin-left:3px}
 }
 @keyframes rise{from{opacity:0;transform:translateY(8px)}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
@@ -153,7 +180,7 @@ const UPGRADES = Object.freeze({
 const RESEARCH = Object.freeze(['military', 'defense', 'economy']);
 
 const CONFIG = Object.freeze({
-  gameVersion: '0.18.0',
+  gameVersion: '0.19.0',
   saveVersion: 9,
   saveKey: 'ikd.save',
   debug: false, // set false for release
@@ -1722,6 +1749,71 @@ function createSoundWatcher(play) {
   };
 }
 
+// 16×16 pixel icons. Letters are colours from ICON_INK; a dot is empty.
+const ICON_INK = { k: '#140f1c', g: '#c49a45', y: '#f3d78c', s: '#d8d8d8', d: '#6f778c', w: '#ffffff', r: '#8c3030', R: '#e0524a',
+  b: '#5a3a22', B: '#a8743f', e: '#34744b', E: '#72c27f', u: '#2f62a0', U: '#8fc7ff' };
+const ICONS = {
+  Upgrades: ['.......kk.......', '......kEEk......', '.....kEEEEk.....', '....kEEEEEEk....', '...kkkkEEkkkk...', '......kEek......', '......kkkk......', '................',
+    '.kkkkkkkkkkkkk..', 'kssssssssssssdk.', '.kkdddddddddkk..', '...kkdddddkk....', '.....kdddk......', '....kdddddk.....', '...kddddddddk...', '...kkkkkkkkkk...'],
+  Heroes: ['......kRRk......', '.....kRRRRk.....', '....kkkrrkkk....', '...ksssssssdk...', '..kswsssssssdk..', '..kssssssssddk..', '..kggggyygggkk..', '..kskkkkkkkkdk..',
+    '..kskkkssdkkdk..', '..ksssssgddddk..', '..kskssksdkddk..', '..kskssksdkddk..', '...ksssssdddk...', '....kkssddkk....', '......kkkk......', '................'],
+  Defenses: ['..kk..kkkk..kk..', '.kssk.kssk.kssk.', '.ksdkkksdkkksdk.', '.kssssssssssddk.', '.kddddddddddddk.', '..kkkkkkkkkkkk..', '...kssssssddk...', '...ksskkkkddk...',
+    '...kssk.ykddk...', '...ksskyykddk...', '...ksssssdddk...', '...kssskkdddk...', '...ksskbbkddk...', '..kssskbBkdddk..', '..kssskbbkdddk..', '..kkkkkkkkkkkk..'],
+  Inventory: ['.....kkkkkk.....', '....kbbbbbbk....', '....kbk..kbk....', '..kkkkkkkkkkkk..', '.kBBBBBBBBBBBbk.', '.kBbbbbbbbbbbbk.', '.kBbbbbbbbbbbbk.', 'kkkkkkkkkkkkkkkk',
+    'kBBkBBkggkBBkbbk', 'kBbkBbkgykBbkbbk', 'kBbkBbkkkkBbkbbk', 'kBbkkkkkkkkkkbbk', 'kBbbbbbbbbbbbbbk', '.kbbbbbbbbbbbbk.', '.kkkkkkkkkkkkkk.', '................'],
+  Storehouse: ['................', '...kkkkkkkkkk...', '..kBBBBBBBBBBk..', '.kBbbbbbbbbbbbk.', '.kggggggggggggk.', 'kBbbbbbbbbbbbbbk', 'kBbBbbBbbBbbBbbk', 'kkkkkkkkkkkkkkkk',
+    'kyggggkyykggggyk', 'kBbbbbkykkbbbbbk', 'kBbbbbbkkbbbbbbk', 'kBbBbbBbbBbbBbbk', 'kBbBbbBbbBbbBbbk', 'kggggggggggggggk', 'kkkkkkkkkkkkkkkk', '................'],
+  Campaign: ['................', '.kkkk......kkkk.', 'kyyyykkkkkkyyyyk', 'kyEEyygggyyyUUyk', 'kyEeEygyyyyUuUyk', 'kyyEyygyyyRyUyyk', 'kyyyyygyRyRyyyyk', 'kyyRRygyyRyyyyyk',
+    'kyyyyRgyRyRyEEyk', 'kyUUyygRyyyRyEyk', 'kyUuUygyyyyyyyyk', 'kyyUyygyyyEEyyyk', 'kyyyykgkkkkyyyyk', '.kkkk.kk....kkk.', '................', '................'],
+  Settings: ['......kkkk......', '......kssk......', '..kk.kksskk.kk..', '.ksskssssssksdk.', '.kssssssssssddk.', '..ksssskkssddk..', 'kkkssskddksddkkk', 'ksssskd..dksdddk',
+    'ksssskd..dksdddk', 'kkkssskddksddkkk', '..ksssskkssddk..', '.kssssssssssddk.', '.ksdksssdddkddk.', '..kk.kksdkk.kk..', '......kddk......', '......kkkk......'],
+  Speed: ['................', '................', '.kk.....kk......', '.kyk....kyk.....', '.kyyk...kyyk....', '.kyyyk..kyyyk...', '.kyyyyk.kyyyyk..', '.kyyyyykkyyyyyk.',
+    '.kggggkkkggggk..', '.kgggk..kgggk...', '.kggk...kggk....', '.kgk....kgk.....', '.kk.....kk......', '................', '................', '................'],
+  Pause: ['................', '..kkkkk..kkkkk..', '..kyyyk..kyyyk..', '..kyggk..kyggk..', '..kyggk..kyggk..', '..kyggk..kyggk..', '..kyggk..kyggk..', '..kyggk..kyggk..',
+    '..kyggk..kyggk..', '..kyggk..kyggk..', '..kyggk..kyggk..', '..kyggk..kyggk..', '..kgggk..kgggk..', '..kkkkk..kkkkk..', '................', '................'],
+  Fullscreen: ['................', '.kkkkk....kkkkk.', '.kyyyk....kyyyk.', '.kygkk....kkgyk.', '.kyk........kyk.', '.kkk........kkk.', '................', '................',
+    '................', '................', '.kkk........kkk.', '.kgk........kgk.', '.kggkk....kkggk.', '.kgggk....kgggk.', '.kkkkk....kkkkk.', '................'],
+  'Attack speed': ['............kkk.', '...........kwsk.', '..........kwsdk.', 'UUUU.....kwsdk..', '........kwsdk...', '.......kwsdk....', 'UUUUU.kwsdk.....', '..kk.kwsdk......',
+    '..kgkwsdk.......', '...kgsdk........', 'UUU.kgk.........', '...kbkgk........', '..kbk.kgk.......', '.kgk...kk.......', '.kkk............', '................'],
+  'Maximum health': ['................', '..kkkk....kkkk..', '.kRRRRk..kRRRRk.', 'kRwwRRRkkRRRRRrk', 'kRwRRRRRRRRRRRrk', 'kRRRRRRyyRRRRRrk', 'kRRRRRRyyRRRRRrk', 'kRRRRyyyyyyRRRrk',
+    '.kRRRyyyyyyRRrk.', '..kRRRRyyRRRrk..', '...kRRRyyRRrk...', '....kRRRRRrk....', '.....kRRRrk.....', '......kRrk......', '.......kk.......', '................'],
+};
+const SVG = 'http://www.w3.org/2000/svg';
+function pixelIcon(name) {
+  const svg = document.createElementNS(SVG, 'svg');
+  for (const [k, v] of Object.entries({ viewBox: '0 0 16 16', 'shape-rendering': 'crispEdges', 'aria-hidden': 'true' })) svg.setAttribute(k, v);
+  ICONS[name].forEach((row, y) => [...row].forEach((c, x) => {
+    if (c === '.') return;
+    const dot = document.createElementNS(SVG, 'rect');
+    for (const [k, v] of Object.entries({ x, y, width: 1, height: 1, fill: ICON_INK[c] })) dot.setAttribute(k, v);
+    svg.append(dot);
+  }));
+  return svg;
+}
+// Hero icons reuse the battlefield art.
+function heroIcon(id) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 32;
+  const g = canvas.getContext('2d');
+  HERO_ART[id]((c, x, y, w, h) => rect(g, c, x - 4, y, w, h), 0, 0);
+  return Object.assign(document.createElement('img'), { src: canvas.toDataURL(), alt: '' });
+}
+// A button that is an icon in landscape and keeps its words in portrait.
+function iconButton(name, art, onclick) {
+  const button = el('button', '', onclick), label = el('span', name), badge = el('span');
+  button.className = 'icon';
+  label.className = 'label';
+  badge.className = 'badge';
+  button.append(art, label, badge);
+  button.update = (words, tip = words, count = '') => {
+    if (label.textContent !== words) label.textContent = words;
+    if (badge.textContent !== count) badge.textContent = count;
+    if (button.dataset.tip !== tip) { button.dataset.tip = tip; button.setAttribute('aria-label', tip); }
+  };
+  button.update(name);
+  return button;
+}
+
 const root = document.getElementById('screen');
 const log = createLogger(CONFIG.debug);
 
@@ -1737,7 +1829,9 @@ function el(tag, text, onclick) {
 const show = (title, ...nodes) => {
   if (title === 'Idle Kingdom Defense') root.className = 'menu';
   root.replaceChildren(el('h1', title), ...nodes);
+  afterShow();
 };
+let afterShow = () => {};
 const toast = (text) => Object.assign(el('p', text), { className: 'toast' });
 const meter = (ratio, label, kind = '') => {
   const bar = el('div'), fill = el('i');
@@ -1801,6 +1895,71 @@ try {
   const sync = () => { if (preparing()) { Object.assign(progress, app.data.progress); battle.refresh(); } };
   const keep = (p) => { app.setProgress(p); app.save(); sync(); };
 
+  // The screens reachable from the battle's icon bar.
+  let section = '';
+  const features = () => [['Upgrades', () => upgrades()], ['Heroes', roster], ['Defenses', defenses], ['Inventory', inventory], ['Storehouse', () => storehouse()], ['Campaign', worldMap]];
+  const openSection = (name, open) => { section = name; message = ''; open(); };
+  // While preparing, those screens keep the icon bar, with the open one marked.
+  afterShow = () => {
+    tip.hidden = true;
+    if (!section || !preparing()) return;
+    const bar = el('nav');
+    bar.className = 'sectionbar';
+    bar.append(...[...features(), ['Settings', settings]].map(([name, open]) => {
+      const button = iconButton(name, pixelIcon(name), () => openSection(name, open));
+      button.classList.toggle('selected', name === section);
+      return button;
+    }));
+    root.append(bar);
+  };
+
+  // Tooltips: hover or keyboard focus with a mouse, press and hold on touch. A held press does not activate.
+  const tip = el('div');
+  tip.className = 'tip';
+  tip.hidden = true;
+  tip.setAttribute('role', 'tooltip');
+  document.body.append(tip);
+  let holding, fading, held = false, from;
+  const landscape = matchMedia('(orientation:landscape)');
+  // elementsFromPoint also finds disabled buttons, which get no pointer events of their own in some browsers.
+  const under = (e) => document.elementsFromPoint(e.clientX, e.clientY).find((n) => n.matches('button[data-tip]'));
+  function showTip(button) {
+    clearTimeout(fading); // an earlier touch must not close this tip
+    if (!button || !landscape.matches) { tip.hidden = true; return; }
+    if (tip.textContent !== button.dataset.tip) tip.textContent = button.dataset.tip;
+    tip.hidden = false;
+    const at = button.getBoundingClientRect(), size = tip.getBoundingClientRect();
+    tip.style.left = `${Math.max(2, Math.min(innerWidth - size.width - 2, at.left + (at.width - size.width) / 2))}px`;
+    tip.style.top = `${at.top > size.height + 6 ? at.top - size.height - 4 : at.bottom + 4}px`;
+  }
+  const release = () => { clearTimeout(holding); holding = undefined; };
+  document.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'mouse') showTip(under(e));
+    else if (holding && Math.hypot(e.clientX - from[0], e.clientY - from[1]) > 10) release();
+  });
+  document.addEventListener('pointerdown', (e) => {
+    release();
+    clearTimeout(fading);
+    held = false;
+    tip.hidden = true;
+    const button = e.pointerType !== 'mouse' && under(e);
+    if (!button) return;
+    from = [e.clientX, e.clientY];
+    // A disabled button does nothing on tap, so say why at once.
+    if (button.disabled) showTip(button);
+    else holding = setTimeout(() => { held = true; showTip(button); }, 450);
+  }, true);
+  for (const type of ['pointerup', 'pointercancel']) {
+    document.addEventListener(type, (e) => {
+      release();
+      if (e.pointerType !== 'mouse' && !tip.hidden) { clearTimeout(fading); fading = setTimeout(() => { tip.hidden = true; }, 1200); }
+    });
+  }
+  root.addEventListener('click', (e) => { if (held) { e.stopPropagation(); e.preventDefault(); held = false; } }, true);
+  root.addEventListener('contextmenu', (e) => { if (e.target.closest('button[data-tip]')) e.preventDefault(); });
+  root.addEventListener('focusin', (e) => { if (e.target.matches('button[data-tip]:focus-visible')) showTip(e.target); });
+  root.addEventListener('focusout', () => { tip.hidden = true; });
+
   // Only ever called from a tap or click. Phones that allow it are also held in landscape.
   function toggleFullscreen() {
     if (document.fullscreenElement) return document.exitFullscreen().catch((e) => log.warn('Fullscreen exit failed', e.name));
@@ -1860,13 +2019,14 @@ try {
     let painted = '';
     const shopIds = ['speed', 'castle'];
     const shop = shopIds.map((k) =>
-      el('button', '', () => { if (battle.buy(k)) { commit(); battle.refresh(); hud(); } }));
+      iconButton(UPGRADES[k].name, pixelIcon(UPGRADES[k].name), () => { if (battle.buy(k)) { commit(); battle.refresh(); hud(); } }));
     const trainers = progress.formation.map((id) =>
-      el('button', '', () => { if (levelUp(progress, id)) { commit(); battle.refresh(); hud(); } }));
+      iconButton(HEROES[id].name, heroIcon(id), () => { if (levelUp(progress, id)) { commit(); battle.refresh(); hud(); } }));
+    (trainers[0] ?? shop[0]).classList.add('gap');
     speed = app.data.settings.speed;
-    const speedButton = el('button', `Speed ${speed}×`, () => {
+    const speedButton = iconButton('Speed', pixelIcon('Speed'), () => {
       app.setSetting('speed', CONFIG.speeds[(CONFIG.speeds.indexOf(speed) + 1) % CONFIG.speeds.length]);
-      speedButton.textContent = `Speed ${speed}×`;
+      hud();
     });
     // Preparation controls, shown only between waves.
     const start = el('button', '⚔️ BATTLE', () => { if (battle.start()) hud(); });
@@ -1875,8 +2035,15 @@ try {
     intel.className = 'dialog';
     intel.append(cleared, title, enemies);
     const links = el('nav');
-    links.append(...[['Upgrades', () => upgrades()], ['Heroes', roster], ['Defenses', defenses], ['Inventory', inventory], ['Storehouse', () => storehouse()]]
-      .map(([label, open]) => el('button', label, () => { if (battle.phase !== 'prep') return; message = ''; open(); })));
+    links.append(...features().map(([name, open]) => {
+      const button = iconButton(name, pixelIcon(name), () => { if (battle.phase === 'prep') openSection(name, open); });
+      if (name === 'Campaign') button.classList.add('wide');
+      return button;
+    }));
+    // Settings pauses a running wave first, so nothing is fought behind it.
+    const gear = iconButton('Settings', pixelIcon('Settings'), () => { if (battle.phase === 'combat') app.pause(); openSection('Settings', settings); });
+    gear.classList.add('wide');
+    let full;
     const notice = el('p', '🔒 Upgrades locked');
     hud = () => {
       const waiting = battle.phase === 'prep';
@@ -1884,7 +2051,15 @@ try {
       notice.hidden = waiting;
       // Upgrade controls stay on screen during a wave, visibly locked.
       for (const button of [...links.children, ...trainers, ...shop]) button.classList.toggle('locked', !waiting);
-      for (const button of links.children) button.disabled = !waiting;
+      for (const button of links.children) {
+        button.disabled = !waiting;
+        const name = button.querySelector('.label').textContent;
+        button.update(name, waiting ? name : `${name}: locked during battle`);
+      }
+      speedButton.update(`Speed ${speed}×`, `Game speed ${speed}×`, `${speed}×`);
+      speedButton.classList.toggle('selected', speed > 1);
+      full?.classList.toggle('selected', !!document.fullscreenElement);
+      const why = (price) => (!waiting ? ', locked during battle' : progress.gold < price ? ', not enough gold' : '');
       if (waiting) {
         const list = battle.upcoming().map(([type, n]) => {
           const e = ENEMIES[type], traits = [e.boss && 'boss', e.flying && 'flying', e.armor && 'armored', e.magic && 'magic'].filter(Boolean);
@@ -1905,13 +2080,13 @@ try {
       health.lastChild.textContent = `Castle ${Math.ceil(battle.hp)} / ${maxHp(progress)}`;
       shopIds.forEach((k, i) => {
         const text = `${UPGRADES[k].name} ${progress.levels[k]}: ${cost(progress, k)} gold`;
-        if (shop[i].textContent !== text) shop[i].textContent = text;
+        shop[i].update(text, text + why(cost(progress, k)), `${cost(progress, k)}`);
         shop[i].disabled = !waiting || progress.gold < cost(progress, k);
       });
       progress.formation.forEach((id, i) => {
         const { level } = progress.heroes[id], max = level >= HERO_RULES.levelCap;
         const text = `${HEROES[id].name} ${level}: ${max ? 'max' : levelCost(level) + ' gold'}`;
-        if (trainers[i].textContent !== text) trainers[i].textContent = text;
+        trainers[i].update(text, `Level up ${text}${max ? '' : why(levelCost(level))}`, max ? 'max' : `${levelCost(level)}`);
         trainers[i].disabled = !waiting || max || progress.gold < levelCost(level);
       });
       draw(ctx, battle, maxHp(progress), progress, quality);
@@ -1921,14 +2096,13 @@ try {
     const dock = wrap('scroll', notice, links, ...trainers, ...shop);
     // A mouse wheel moves the feature strip sideways when it is wider than the screen.
     dock.onwheel = (event) => { dock.scrollLeft += event.deltaY; };
-    const controls = [speedButton, el('button', 'Pause', app.pause)];
+    const controls = [speedButton, iconButton('Pause', pixelIcon('Pause'), app.pause)];
     if (document.fullscreenEnabled) {
-      const full = el('button', '⛶', toggleFullscreen);
-      full.className = 'fs';
-      full.title = 'Fullscreen';
-      full.setAttribute('aria-label', 'Fullscreen');
+      full = iconButton('Fullscreen', pixelIcon('Fullscreen'), toggleFullscreen);
+      full.classList.add('wide');
       controls.push(full);
     }
+    controls.push(gear);
     root.replaceChildren(wrap('field', info, canvas, backdrop), wrap('side', start, intel, dock, wrap('foot', ...controls)));
     hud();
   }
@@ -2073,7 +2247,11 @@ try {
       card.append(el('h2', `Stage ${s.number}${s.boss ? ' 👑 Boss' : ''}`), el('p', `Difficulty ${s.level}`),
         el('p', done ? `Cleared ${done.clears}×, best castle ${done.best}%` : 'Not cleared'),
         el('p', `${done ? 'Replay' : 'First clear'}: ${priceText(stageReward(s, !done))}`),
-        Object.assign(el('button', open ? (done ? 'Replay' : 'Fight') : 'Locked: clear the previous stage', () => { stageId = s.id; app.play(); }), { disabled: !open }));
+        Object.assign(el('button', open ? (done ? 'Replay' : 'Fight') : 'Locked: clear the previous stage', () => {
+          stageId = s.id;
+          if (app.state.current === 'playing') { app.pause(); app.menu(); }
+          app.play();
+        }), { disabled: !open }));
       return card;
     });
     root.className = 'heroes';
@@ -2189,10 +2367,12 @@ try {
     if (document.fullscreenEnabled) {
       nodes.push(el('button', 'Toggle fullscreen', toggleFullscreen));
     }
-    nodes.push(el('h2', 'Reset game'),
-      el('p', 'Progress reset deletes your game progress and keeps settings. Complete reset deletes settings too.'),
-      el('button', 'Reset game progress', () => confirmReset('progress')),
-      el('button', 'Complete reset', () => confirmReset('complete')));
+    if (app.state.current === 'menu') {
+      nodes.push(el('h2', 'Reset game'),
+        el('p', 'Progress reset deletes your game progress and keeps settings. Complete reset deletes settings too.'),
+        el('button', 'Reset game progress', () => confirmReset('progress')),
+        el('button', 'Complete reset', () => confirmReset('complete')));
+    } else root.className = '';
     if (CONFIG.debug) nodes.push(el('p', `Developer: save version ${CONFIG.saveVersion}`), el('button', 'Reload game', () => location.reload()));
     nodes.push(el('button', 'Back', render));
     show('Settings', ...nodes);
@@ -2232,6 +2412,8 @@ try {
   function render() {
     inSettings = false;
     message = '';
+    section = '';
+    tip.hidden = true;
     const s = app.state.current;
     root.className = s === 'playing' ? 'battle' : '';
     const toMenu = el('button', 'Main menu', app.menu);
