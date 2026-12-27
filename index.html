@@ -1,6 +1,11 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- Full screen without browser bars when launched from a phone's home screen. -->
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#151515">
 <title>Idle Kingdom Defense</title><style>/* Design system: change colours, spacing and shapes here only. */
 @import url('https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;700&display=swap');
 :root{--bg:#151515;--bg2:#292929;--line:#51402B;--gold:#C49A45;--gold-hi:#F3D78C;--crimson:#8C3030;--emerald:#34744B;--blue:#3979C5;--silver:#D8D8D8;--muted:#777777;
@@ -54,45 +59,51 @@ input{flex:0 1 320px;min-width:0;accent-color:var(--gold)}
 .battle button.locked:disabled{opacity:.7;border-style:dashed;border-color:var(--muted)}
 /* Landscape is the main layout. These battle wrappers vanish in portrait, so everything there stacks in one column. */
 .field,.side,.scroll,.foot{display:contents}
-.hud .status{display:none}
+.hud .status,.backdrop,.battle button.fs{display:none}
 @media(orientation:landscape){
-  #screen{max-width:1200px}
+  body{overscroll-behavior:none}
+  #screen{max-width:1200px;padding:var(--gap)}
   /* Floating HUD: resources top-left, wave top-centre, controls top-right, features bottom-left, BATTLE bottom-right.
      The top strip keeps panels off the boss bar; the bottom panels only reach over the cliff edge. */
-  #screen.battle{--top:60px;--dock:60px;--battle:148px;--panel:#151515c4;display:block;position:relative;max-width:none;padding:0;overflow:hidden;
+  #screen.battle{--top:48px;--dock:52px;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;--battle:184px;--panel:#151515c4;display:block;position:relative;max-width:none;padding:0;overflow:hidden;
     height:calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom));height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
-  .battle canvas{position:absolute;left:0;top:var(--top);width:100%;max-width:none;height:calc(100% - var(--top) - max(0px,var(--dock) - 5dvh));aspect-ratio:auto;object-fit:contain;object-position:center bottom;border:0}
+  .battle .backdrop{display:block;position:fixed;inset:0;width:100%;height:100%;max-width:none;border:0;z-index:-1;image-rendering:auto}
+  .battle canvas:not(.backdrop){position:absolute;left:0;top:var(--top);width:100%;max-width:none;height:calc(100% - var(--top) - max(0px,var(--dock) - 5dvh));aspect-ratio:auto;object-fit:contain;object-position:center bottom;border:0}
   .battle .field>.hud{display:contents}
-  .battle .hud>.hud{display:flex;flex-wrap:nowrap;justify-content:center;align-items:flex-start;position:absolute;z-index:1;left:6px;right:6px;top:4px;pointer-events:none}
-  .battle .hud span{background:var(--panel);white-space:nowrap}
+  .battle .hud>.hud{display:flex;flex-wrap:nowrap;justify-content:center;align-items:flex-start;position:absolute;z-index:1;left:2px;right:2px;top:2px;pointer-events:none}
+  .battle .hud span{background:var(--panel);white-space:nowrap;padding:0 6px;font-size:13px}
   .battle .hud .wave{order:1}
   .battle .hud .status{display:block;order:2;color:var(--gold-hi)}
   .battle .hud .count{order:3}
   .battle .hud .bank{position:absolute;left:0;top:0;max-width:calc(50% - 145px);white-space:pre-wrap;text-align:left}
-  .battle .meter{position:absolute;z-index:1;left:50%;transform:translateX(-50%);top:36px;width:min(320px,40%);background:var(--panel);line-height:1.3}
-  .battle .foot{display:flex;gap:4px;position:absolute;z-index:2;top:4px;right:6px}
-  .battle .foot button{width:66px;padding:2px;background:var(--panel)}
+  .battle .meter{position:absolute;z-index:1;left:50%;transform:translateX(-50%);top:27px;width:min(320px,40%);background:var(--panel);font-size:12px;line-height:1.25}
+  .battle .foot{display:flex;gap:4px;position:absolute;z-index:2;top:2px;right:2px}
+  .battle .foot button{width:58px;min-height:44px;padding:2px;background:var(--panel)}
+  .battle button.fs{display:block;width:44px;font-size:20px}
   .battle .dialog{position:absolute;z-index:1;left:50%;transform:translateX(-50%);top:var(--top);flex-direction:row;gap:12px;justify-content:center;
     width:max-content;max-width:92%;padding:3px 12px;background:var(--panel);box-shadow:none;animation:none;pointer-events:none}
   .battle .dialog h2{display:none}
   .battle .dialog p{flex:0 1 auto}
-  .battle .scroll{display:flex;gap:4px;align-items:flex-end;position:absolute;z-index:2;left:6px;bottom:2px;max-width:calc(100% - var(--battle) - 18px);overflow-x:auto;padding-bottom:4px}
+  .battle .scroll{display:flex;gap:3px;align-items:flex-end;position:absolute;z-index:2;left:2px;bottom:0;max-width:calc(100% - var(--battle) - 8px);overflow-x:auto;padding-bottom:4px;scrollbar-width:none}
   .battle .scroll nav{display:contents}
-  .battle .scroll p{flex:0 0 132px;align-self:center;font-size:12px;line-height:1.25;background:var(--panel);padding:4px}
-  .battle .scroll button{flex:0 0 auto;min-width:62px;max-width:90px;min-height:48px;padding:2px 4px;line-height:1.15;background:#292929d9}
+  .battle .scroll p{flex:0 0 auto;align-self:center;white-space:nowrap;font-size:12px;background:var(--panel);padding:2px 6px}
+  .battle .scroll button{flex:0 0 auto;min-width:62px;max-width:90px;min-height:44px;padding:2px 4px;line-height:1.15;background:#292929d9}
   .battle .scroll button:disabled{background:var(--panel)}
-  .battle .side>button.start{position:absolute;z-index:2;right:6px;bottom:6px;width:var(--battle);min-height:56px;white-space:nowrap}
-  .battle .start[hidden]~.scroll{max-width:calc(100% - 12px)}
+  .battle .side>button.start{position:absolute;z-index:2;right:2px;bottom:2px;width:var(--battle);min-height:52px;white-space:nowrap;padding:2px;letter-spacing:1px}
+  .battle .start[hidden]~.scroll{max-width:calc(100% - 4px)}
 }
 @media(orientation:landscape) and (max-height:500px){
   :root{--tap:40px}
   h1{font-size:28px}
   .battle{font-size:12px}
-  #screen.battle{--top:49px;--dock:50px;--battle:120px}
-  .battle .meter{top:29px}
-  .battle .dialog{top:calc(var(--top) + 3px)}
-  .battle .scroll button{min-height:44px}
-  .battle .side>button.start{min-height:52px}
+  #screen.battle{--top:44px;--dock:50px;--battle:136px}
+  .battle .meter{top:25px}
+  .battle .dialog{top:calc(var(--top) + 2px)}
+  .battle .hud .wave,.battle .hud .status,.battle .hud .count{font-size:11px;padding:0 4px}
+  .battle .hud .bank{max-width:calc(50% - 124px);font-size:11px;line-height:1.3;padding:0 4px}
+  .battle .foot button{width:50px;min-height:40px}
+  .battle button.fs{width:38px}
+  .battle .side>button.start{min-height:50px}
   .battle button{font-size:11px}
   .battle .side>button.start{font-size:19px;letter-spacing:1px}
   .battle .hud span{padding:0 6px}
@@ -142,7 +153,7 @@ const UPGRADES = Object.freeze({
 const RESEARCH = Object.freeze(['military', 'defense', 'economy']);
 
 const CONFIG = Object.freeze({
-  gameVersion: '0.17.0',
+  gameVersion: '0.18.0',
   saveVersion: 9,
   saveKey: 'ikd.save',
   debug: false, // set false for release
@@ -1473,7 +1484,6 @@ function draw(ctx, b, maxHealth, p, quality = 'medium') {
     }
   }
   if (b.intro) text(`${b.intro.name} approaches!`, 250, 60, 22);
-  if (b.phase === 'prep') text(b.stage ? 'Prepare your defenses' : `Prepare for wave ${p.wave}`, 260, 60, 22);
 }
 // Lifecycle and the public interface that UI and future systems use.
 
@@ -1791,6 +1801,51 @@ try {
   const sync = () => { if (preparing()) { Object.assign(progress, app.data.progress); battle.refresh(); } };
   const keep = (p) => { app.setProgress(p); app.save(); sync(); };
 
+  // Only ever called from a tap or click. Phones that allow it are also held in landscape.
+  function toggleFullscreen() {
+    if (document.fullscreenElement) return document.exitFullscreen().catch((e) => log.warn('Fullscreen exit failed', e.name));
+    document.documentElement.requestFullscreen({ navigationUI: 'hide' })
+      .then(() => screen.orientation?.lock?.('landscape'))
+      .catch((e) => log.warn('Fullscreen or landscape lock refused', e.name));
+  }
+
+  // Carries the region's scenery past the battlefield to the screen edges, mirrored so the joins match.
+  // The battlefield canvas is not touched.
+  function paintBackdrop(back, field, painted) {
+    if (!matchMedia('(orientation:landscape)').matches || !back.isConnected) return painted;
+    const view = back.getBoundingClientRect(), box = field.getBoundingClientRect();
+    const w = Math.min(box.width, box.height * 1.6), h = w / 1.6, x = box.left + (box.width - w) / 2 - view.left, y = box.bottom - h - view.top;
+    const sky = battle.stage?.sky ?? '#8fd0f0', ground = battle.stage?.ground ?? '#6faa45', boss = battle.foes.some((f) => f.e.boss);
+    const key = [view.width, view.height, x, y, w, sky, ground, boss].join();
+    if (key === painted || !w) return painted;
+    Object.assign(back, { width: Math.round(view.width), height: Math.round(view.height) });
+    const g = back.getContext('2d'), scene = cached(`bg,${sky},${ground}`, 960, 600, (c) => scenery(c, sky, ground));
+    g.imageSmoothingEnabled = false;
+    g.drawImage(scene, 4, 0, 1, 1, 0, 0, back.width, Math.ceil(y) + 1);
+    g.drawImage(scene, 4, 599, 1, 1, 0, Math.floor(y + h) - 1, back.width, back.height);
+    const copies = Math.ceil(Math.max(x, back.width - x - w) / w);
+    for (let i = -copies; i <= copies; i++) {
+      const flip = i % 2 !== 0;
+      g.save();
+      g.translate(x + (i + (flip ? 1 : 0)) * w, y);
+      g.scale(flip ? -1 : 1, 1);
+      g.drawImage(scene, -0.5, 0, w + 1, h);
+      g.restore();
+    }
+    // The road starts beside the castle, so to its left the ground repeats the grass from the edge instead.
+    const grass = 176, gw = w * grass / 960;
+    for (let j = 1; (j - 1) * gw < x; j++) {
+      const flip = j % 2 !== 0;
+      g.save();
+      g.translate(x - (flip ? j - 1 : j) * gw, y + h / 2);
+      g.scale(flip ? -1 : 1, 1);
+      g.drawImage(scene, 0, 300, grass, 300, -0.5, 0, gw + 1, h / 2);
+      g.restore();
+    }
+    if (boss) rect(g, '#3a0f2a44', 0, 0, back.width, back.height);
+    return key;
+  }
+
   function battlefield() {
     const info = el('div'), health = meter(1, ''), chips = el('div');
     info.className = 'hud';
@@ -1799,6 +1854,10 @@ try {
     const canvas = el('canvas');
     Object.assign(canvas, { width: 480, height: 300 });
     const ctx = canvas.getContext('2d');
+    const backdrop = el('canvas');
+    backdrop.className = 'backdrop';
+    backdrop.setAttribute('aria-hidden', 'true');
+    let painted = '';
     const shopIds = ['speed', 'castle'];
     const shop = shopIds.map((k) =>
       el('button', '', () => { if (battle.buy(k)) { commit(); battle.refresh(); hud(); } }));
@@ -1818,7 +1877,7 @@ try {
     const links = el('nav');
     links.append(...[['Upgrades', () => upgrades()], ['Heroes', roster], ['Defenses', defenses], ['Inventory', inventory], ['Storehouse', () => storehouse()]]
       .map(([label, open]) => el('button', label, () => { if (battle.phase !== 'prep') return; message = ''; open(); })));
-    const notice = el('p', 'Upgrades available during preparation.');
+    const notice = el('p', '🔒 Upgrades locked');
     hud = () => {
       const waiting = battle.phase === 'prep';
       start.hidden = intel.hidden = !waiting;
@@ -1856,13 +1915,21 @@ try {
         trainers[i].disabled = !waiting || max || progress.gold < levelCost(level);
       });
       draw(ctx, battle, maxHp(progress), progress, quality);
+      painted = paintBackdrop(backdrop, canvas, painted);
     };
     const wrap = (name, ...nodes) => { const node = el('div'); node.className = name; node.append(...nodes); return node; };
     const dock = wrap('scroll', notice, links, ...trainers, ...shop);
     // A mouse wheel moves the feature strip sideways when it is wider than the screen.
     dock.onwheel = (event) => { dock.scrollLeft += event.deltaY; };
-    root.replaceChildren(wrap('field', info, canvas),
-      wrap('side', start, intel, dock, wrap('foot', speedButton, el('button', 'Pause', app.pause))));
+    const controls = [speedButton, el('button', 'Pause', app.pause)];
+    if (document.fullscreenEnabled) {
+      const full = el('button', '⛶', toggleFullscreen);
+      full.className = 'fs';
+      full.title = 'Fullscreen';
+      full.setAttribute('aria-label', 'Fullscreen');
+      controls.push(full);
+    }
+    root.replaceChildren(wrap('field', info, canvas, backdrop), wrap('side', start, intel, dock, wrap('foot', ...controls)));
     hud();
   }
 
@@ -2120,11 +2187,7 @@ try {
         app.setSetting('quality', list[(list.indexOf(app.data.settings.quality) + 1) % 3]); settings();
       }), speed];
     if (document.fullscreenEnabled) {
-      nodes.push(el('button', 'Toggle fullscreen', () => {
-        const p = document.fullscreenElement
-          ? document.exitFullscreen() : document.documentElement.requestFullscreen();
-        p.catch((e) => log.warn('Fullscreen refused', e.name));
-      }));
+      nodes.push(el('button', 'Toggle fullscreen', toggleFullscreen));
     }
     nodes.push(el('h2', 'Reset game'),
       el('p', 'Progress reset deletes your game progress and keeps settings. Complete reset deletes settings too.'),
