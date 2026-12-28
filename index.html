@@ -99,7 +99,7 @@ input{flex:0 1 320px;min-width:0;accent-color:var(--gold)}
   .battle .meter{top:25px}
   .battle .dialog{top:calc(var(--top) + 2px)}
   .battle .hud .wave,.battle .hud .status,.battle .hud .count{font-size:11px;padding:0 4px}
-  .battle .hud .bank{max-width:calc(50% - 124px);font-size:11px;line-height:1.3;padding:0 4px}
+  .battle .hud .bank{max-width:min(50% - 124px,30% - 6px);font-size:11px;line-height:1.3;padding:0 4px}
   .battle .foot button{width:50px;min-height:40px}
   .battle .side>button.start{min-height:50px}
   .battle button{font-size:11px}
@@ -142,7 +142,9 @@ input{flex:0 1 320px;min-width:0;accent-color:var(--gold)}
   .battle .scroll{gap:2px}
   .battle .scroll button.icon{flex-basis:36px;width:36px;min-width:36px;max-width:36px}
   .battle .hud .status{display:none}
+  .battle .hud .wave{max-width:calc(100vw - 420px);overflow:hidden;text-overflow:ellipsis}
 }
+.battle .hud .wave{pointer-events:auto}
 @keyframes rise{from{opacity:0;transform:translateY(8px)}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style></head>
@@ -188,7 +190,7 @@ const UPGRADES = Object.freeze({
 const RESEARCH = Object.freeze(['military', 'defense', 'economy']);
 
 const CONFIG = Object.freeze({
-  gameVersion: '0.19.1',
+  gameVersion: '0.19.2',
   saveVersion: 9,
   saveKey: 'ikd.save',
   debug: false, // set false for release
@@ -1930,7 +1932,7 @@ try {
   let holding, fading, held = false, from;
   const landscape = matchMedia('(orientation:landscape)');
   // elementsFromPoint also finds disabled buttons, which get no pointer events of their own in some browsers.
-  const under = (e) => document.elementsFromPoint(e.clientX, e.clientY).find((n) => n.matches('button[data-tip]'));
+  const under = (e) => document.elementsFromPoint(e.clientX, e.clientY).find((n) => n.matches('[data-tip]'));
   function showTip(button) {
     clearTimeout(fading); // an earlier touch must not close this tip
     if (!button || !landscape.matches) { tip.hidden = true; return; }
@@ -1954,7 +1956,7 @@ try {
     if (!button) return;
     from = [e.clientX, e.clientY];
     // A disabled button does nothing on tap, so say why at once.
-    if (button.disabled) showTip(button);
+    if (button.disabled || button.tagName !== 'BUTTON') showTip(button);
     else holding = setTimeout(() => { held = true; showTip(button); }, 450);
   }, true);
   for (const type of ['pointerup', 'pointercancel']) {
@@ -1965,8 +1967,8 @@ try {
   }
   document.addEventListener('keydown', () => { held = false; }, true);
   root.addEventListener('click', (e) => { if (held) { e.stopPropagation(); e.preventDefault(); held = false; } }, true);
-  root.addEventListener('contextmenu', (e) => { if (e.target.closest('button[data-tip]')) e.preventDefault(); });
-  root.addEventListener('focusin', (e) => { if (e.target.matches('button[data-tip]:focus-visible')) showTip(e.target); });
+  root.addEventListener('contextmenu', (e) => { if (e.target.closest('[data-tip]')) e.preventDefault(); });
+  root.addEventListener('focusin', (e) => { if (e.target.matches('[data-tip]:focus-visible')) showTip(e.target); });
   root.addEventListener('focusout', () => { tip.hidden = true; });
 
   // Only ever called from a tap or click. Phones that allow it are also held in landscape.
@@ -2080,13 +2082,16 @@ try {
       }
       // Campaign names are long, so the HUD chip uses a short form.
       const place = battle.stage ? battle.label().replace(' Kingdom', '').replace(', wave ', ', ').replace(' of ', '/') : battle.label();
-      const values = [place, `Enemies ${battle.remaining()}`, bankText(progress), waiting ? 'Preparation' : 'Battle'];
+      const values = [place, `Enemies ${battle.remaining()}`, bankText(progress).replace(/ (?=\d)/g, '\u00a0'), waiting ? 'Preparation' : 'Battle'];
       values.forEach((v, n) => {
         const chip = chips.children[n] ?? chips.appendChild(Object.assign(el('span'), { className: ['wave', 'count', 'bank', 'status'][n] }));
         if (chip.textContent === v) return;
         if (n === 2 && chip.textContent) chip.animate?.([{ color: '#F3D78C' }, { color: '#D8D8D8' }], 400);
         chip.textContent = v;
       });
+      // The wave chip may be shortened, so its tooltip carries the full name and phase.
+      const wave = chips.firstChild, full_ = `${values[3]}: ${battle.label()}`;
+      if (wave.dataset.tip !== full_) { wave.dataset.tip = full_; wave.tabIndex = 0; wave.setAttribute('aria-label', full_); }
       health.firstChild.style.width = `${(100 * Math.max(0, battle.hp)) / maxHp(progress)}%`;
       health.lastChild.textContent = `Castle ${Math.ceil(battle.hp)} / ${maxHp(progress)}`;
       shopIds.forEach((k, i) => {
