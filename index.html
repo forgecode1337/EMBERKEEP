@@ -135,6 +135,14 @@ input{flex:0 1 320px;min-width:0;accent-color:var(--gold)}
   .icon svg,.icon img{width:28px;height:28px}
   .battle .scroll .gap{margin-left:3px}
 }
+/* Narrow phones: keep every bottom icon on screen and the top row clear of the corner buttons. */
+@media(orientation:landscape) and (max-width:700px) and (max-height:500px){
+  #screen.battle{--battle:96px}
+  .battle .side>button.start{font-size:15px;letter-spacing:0}
+  .battle .scroll{gap:2px}
+  .battle .scroll button.icon{flex-basis:36px;width:36px;min-width:36px;max-width:36px}
+  .battle .hud .status{display:none}
+}
 @keyframes rise{from{opacity:0;transform:translateY(8px)}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style></head>
@@ -180,7 +188,7 @@ const UPGRADES = Object.freeze({
 const RESEARCH = Object.freeze(['military', 'defense', 'economy']);
 
 const CONFIG = Object.freeze({
-  gameVersion: '0.19.0',
+  gameVersion: '0.19.1',
   saveVersion: 9,
   saveKey: 'ikd.save',
   debug: false, // set false for release
@@ -1955,6 +1963,7 @@ try {
       if (e.pointerType !== 'mouse' && !tip.hidden) { clearTimeout(fading); fading = setTimeout(() => { tip.hidden = true; }, 1200); }
     });
   }
+  document.addEventListener('keydown', () => { held = false; }, true);
   root.addEventListener('click', (e) => { if (held) { e.stopPropagation(); e.preventDefault(); held = false; } }, true);
   root.addEventListener('contextmenu', (e) => { if (e.target.closest('button[data-tip]')) e.preventDefault(); });
   root.addEventListener('focusin', (e) => { if (e.target.matches('button[data-tip]:focus-visible')) showTip(e.target); });
@@ -2069,7 +2078,9 @@ try {
           if (node.textContent !== text) node.textContent = text;
         }
       }
-      const values = [battle.label(), `Enemies ${battle.remaining()}`, bankText(progress), waiting ? 'Preparation' : 'Battle'];
+      // Campaign names are long, so the HUD chip uses a short form.
+      const place = battle.stage ? battle.label().replace(' Kingdom', '').replace(', wave ', ', ').replace(' of ', '/') : battle.label();
+      const values = [place, `Enemies ${battle.remaining()}`, bankText(progress), waiting ? 'Preparation' : 'Battle'];
       values.forEach((v, n) => {
         const chip = chips.children[n] ?? chips.appendChild(Object.assign(el('span'), { className: ['wave', 'count', 'bank', 'status'][n] }));
         if (chip.textContent === v) return;
