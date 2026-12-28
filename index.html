@@ -64,11 +64,11 @@ input{flex:0 1 320px;min-width:0;accent-color:var(--gold)}
   body{overscroll-behavior:none}
   #screen{max-width:1200px;padding:var(--gap)}
   /* Floating HUD: resources top-left, wave top-centre, controls top-right, features bottom-left, BATTLE bottom-right.
-     The top strip keeps panels off the boss bar; the bottom panels only reach over the cliff edge. */
+     The top 55 rows of the picture are open sky and may slide under the top strip (the boss bar moves below it); the bottom panels only reach over the cliff edge. */
   #screen.battle{--top:48px;--dock:52px;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;--battle:184px;--panel:#151515c4;display:block;position:relative;max-width:none;padding:0;overflow:hidden;
     height:calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom));height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
   .battle .backdrop{display:block;position:fixed;inset:0;width:100%;height:100%;max-width:none;border:0;z-index:-1;image-rendering:auto}
-  .battle canvas:not(.backdrop){position:absolute;left:0;top:var(--top);width:100%;max-width:none;height:calc(100% - var(--top) - max(0px,var(--dock) - 5dvh));aspect-ratio:auto;object-fit:contain;object-position:center bottom;border:0}
+  .battle canvas:not(.backdrop){position:absolute;left:0;bottom:max(0px,var(--dock) - 5dvh);width:100%;max-width:none;height:calc((100% - var(--top) - max(0px,var(--dock) - 5dvh)) * 300 / 245);aspect-ratio:auto;object-fit:contain;object-position:center bottom;border:0}
   .battle .field>.hud{display:contents}
   .battle .hud>.hud{display:flex;flex-wrap:nowrap;justify-content:center;align-items:flex-start;position:absolute;z-index:1;left:2px;right:2px;top:2px;pointer-events:none}
   .battle .hud span{background:var(--panel);white-space:nowrap;padding:0 6px;font-size:13px}
@@ -190,7 +190,7 @@ const UPGRADES = Object.freeze({
 const RESEARCH = Object.freeze(['military', 'defense', 'economy']);
 
 const CONFIG = Object.freeze({
-  gameVersion: '0.19.2',
+  gameVersion: '0.19.3',
   saveVersion: 9,
   saveKey: 'ikd.save',
   debug: false, // set false for release
@@ -1414,7 +1414,7 @@ Object.assign(FOE_ART, {
 });
 
 // Drawing only: reads battle state and never changes it.
-function draw(ctx, b, maxHealth, p, quality = 'medium') {
+function draw(ctx, b, maxHealth, p, quality = 'medium', headroom = 0) {
   const box = (c, x, y, w, h) => rect(ctx, c, x, y, w, h);
   const bar = (x, y, w, h, ratio) => { box('#000', x - 1, y - 1, w + 2, h + 2); box(token('crimson'), x, y, w * Math.max(0, ratio), h); box('#ffffff50', x, y, w * Math.max(0, ratio), 1); };
   const ink = { k: '#151515', y: token('gold-hi'), w: token('silver'), g: token('gold'), r: token('crimson') };
@@ -1477,7 +1477,7 @@ function draw(ctx, b, maxHealth, p, quality = 'medium') {
     if (f.slow > 0) for (let i = 0; i < 3; i++) box('#cff4ff', x - r + i * r, y + r - 4 - i % 2 * 6, 3, 3);
     if (!e.boss) bar(x - 12, y - r - 12, 24, 3, f.hp / f.max);
     else {
-      text(e.name, 240, 18, 13); bar(120, 23, 240, 8, f.hp / f.max);
+      text(e.name, 240, headroom + 18, 13); bar(120, headroom + 23, 240, 8, f.hp / f.max);
       if (f.special <= e.special.windup) {
         for (let i = 0; i < 16; i++) box(i % 2 === Math.floor(now * 8) % 2 ? '#ffd23f' : '#e0524a', x + Math.cos(i * Math.PI / 8) * (r + 14) - 2, y + Math.sin(i * Math.PI / 8) * (r + 14) - 2, 5, 5);
         text(e.special.kind === 'breath' ? 'Fire breath!' : 'Slam!', x, y - r - 22, 14);
@@ -1520,7 +1520,7 @@ function draw(ctx, b, maxHealth, p, quality = 'medium') {
       for (let i = 0; i < 40; i++) { const k = (i % 10 + 1) / 10, x = h.x + (100 - h.x) * k, y = h.y + (140 + (i % 4) * 40 - h.y) * k; blob(ctx, ['#ff5a1f', '#ff8a1f', '#ffd23f'][i % 3], x, y + Math.sin(now * 20 + i) * 5, 3 + k * 9); }
     }
   }
-  if (b.intro) text(`${b.intro.name} approaches!`, 250, 60, 22);
+  if (b.intro) text(`${b.intro.name} approaches!`, 250, headroom + 60, 22);
 }
 // Lifecycle and the public interface that UI and future systems use.
 
@@ -2105,7 +2105,10 @@ try {
         trainers[i].update(text, `Level up ${text}${max ? '' : why(levelCost(level))}`, max ? 'max' : `${levelCost(level)}`);
         trainers[i].disabled = !waiting || max || progress.gold < levelCost(level);
       });
-      draw(ctx, battle, maxHp(progress), progress, quality);
+      // Game rows hidden behind the top HUD (0 in portrait), so boss text is drawn below it.
+      const field = canvas.getBoundingClientRect(), scale = Math.min(field.width / 480, field.height / 300);
+      const headroom = scale ? Math.max(0, (health.getBoundingClientRect().bottom - field.bottom) / scale + 300) : 0;
+      draw(ctx, battle, maxHp(progress), progress, quality, headroom);
       painted = paintBackdrop(backdrop, canvas, painted);
     };
     const wrap = (name, ...nodes) => { const node = el('div'); node.className = name; node.append(...nodes); return node; };
