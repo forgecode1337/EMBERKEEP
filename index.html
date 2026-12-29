@@ -190,8 +190,8 @@ const UPGRADES = Object.freeze({
 const RESEARCH = Object.freeze(['military', 'defense', 'economy']);
 
 const CONFIG = Object.freeze({
-  gameVersion: '0.20.0',
-  saveVersion: 9,
+  gameVersion: '0.21.0',
+  saveVersion: 10,
   saveKey: 'ikd.save',
   debug: false, // set false for release
   defaultSettings: Object.freeze({ music: 70, sfx: 80, speed: 1, master: 80, musicOn: true, sfxOn: true, quality: 'medium' }),
@@ -239,17 +239,19 @@ const ENEMIES = Object.freeze({ ...BASE,
   lich: variant('darkmage', 'Lich Lord', '#5d2e8c', { hp: 260, size: 24, gold: 60, xp: 60, boss: true, special: { kind: 'breath', every: 7, windup: 1.5, damage: 20 } }),
   drake: variant('wyvern', 'Drake', '#b02a37', { hp: 50, damage: 8 }),
 });
-const HERO_RULES = Object.freeze({ slots: 3, levelCap: 30, attackPerLevel: 0.35, hpPerLevel: 0.2,
+const HERO_RULES = Object.freeze({ slots: 3, levelCap: 30, evolveLevel: 10, attackPerLevel: 0.35, hpPerLevel: 0.2,
   levelCost: 15, levelCostGrowth: 1.35, xp: 80, xpGrowth: 1.5, starters: ['lyra', 'eldric'] });
 // hp, attack, defense, interval (s), range, crit chance, crit damage. melee heroes stand on the ground.
 const HEROES = Object.freeze({
   roland: { name: 'Roland', role: 'Knight', color: '#b9c2d0', about: 'Holds the line and takes hits.', cost: 60,
     hp: 220, attack: 14, defense: 40, interval: 1, range: 45, crit: 0.1, critDamage: 1.5, melee: true,
     skill: { name: 'Heavy Strike', type: 'damage', cooldown: 6, power: 3 } },
-  lyra: { name: 'Lyra', role: 'Archer', color: '#2e7d4f', about: 'Fast, long-range arrows.', cost: 0,
+  lyra: { name: 'Lyra', role: 'Archer', growth: { speed: 0.03 }, evolutions: [], // Phase 4 adds two classes
+    color: '#2e7d4f', about: 'Fast, long-range arrows.', cost: 0,
     hp: 90, attack: 8, defense: 5, interval: 0.7, range: 430, crit: 0.2, critDamage: 1.8, flight: 600,
     skill: { name: 'Precision Shot', type: 'damage', cooldown: 7, power: 4 } },
-  eldric: { magic: true, name: 'Eldric', role: 'Mage', color: '#6a4bb0', about: 'Slow magic that hits groups.', cost: 0,
+  eldric: { magic: true, name: 'Eldric', role: 'Apprentice Mage', growth: { skill: 0.03 }, evolutions: [], // Phase 4 adds two classes
+    color: '#6a4bb0', about: 'Slow magic that hits groups.', cost: 0,
     hp: 80, attack: 10, defense: 5, interval: 2, range: 380, crit: 0.05, critDamage: 1.5, flight: 350, splash: 60,
     skill: { name: 'Arcane Blast (slows)', type: 'damage', cooldown: 9, power: 2.5, splash: 90, slow: 3 } },
   seraphine: { magic: true, name: 'Seraphine', role: 'Priest', color: '#f1d98a', about: 'Heals the castle and Roland.', cost: 150,
@@ -539,10 +541,15 @@ function stageDrop(p, stage, first, rng) {
 // Hero rules shared by menus, saving and battle. `p` is the progress object.
 const R = HERO_RULES;
 
+// Heroes with an evolution path stop at the milestone until they evolve.
+const capOf = (id) => (HEROES[id].evolutions ? R.evolveLevel : R.levelCap);
+const evolutionReady = (id, level) => !!HEROES[id].evolutions && level >= R.evolveLevel;
 const stats = (id, level) => {
   const h = HEROES[id], n = level - 1;
   return { ...h, hp: Math.round(h.hp * (1 + R.hpPerLevel * n)), attack: h.attack * (1 + R.attackPerLevel * n),
-    defense: h.defense + 2 * n };
+    defense: h.defense + 2 * n,
+    interval: h.interval / (1 + (h.growth?.speed ?? 0) * n),
+    skill: { ...h.skill, power: h.skill.power * (1 + (h.growth?.skill ?? 0) * n) } };
 };
 const levelCost = (level) => Math.round(R.levelCost * R.levelCostGrowth ** (level - 1));
 const xpNeed = (level) => Math.round(R.xp * R.xpGrowth ** (level - 1));
@@ -554,20 +561,20 @@ function recruit(p, id) {
 }
 function levelUp(p, id) {
   const h = p.heroes[id];
-  if (!h || h.level >= R.levelCap) return false;
+  if (!h || h.level >= capOf(id)) return false;
   if (!spend(p, { gold: levelCost(h.level) }, 'upgrade', id)) return false;
   h.level++;
   h.xp = 0;
   return true;
 }
-function gainXp(hero, amount) {
+function gainXp(hero, amount, cap = R.levelCap) {
   let levelled = false;
   hero.xp += amount;
-  while (hero.level < R.levelCap && hero.xp >= xpNeed(hero.level)) {
+  while (hero.level < cap && hero.xp >= xpNeed(hero.level)) {
     hero.xp -= xpNeed(hero.level++);
     levelled = true;
   }
-  if (hero.level >= R.levelCap) hero.xp = 0;
+  if (hero.level >= cap) hero.xp = 0;
   return levelled;
 }
 function toggle(p, id) {
@@ -697,6 +704,19 @@ function collect(p) {
 
 // Add one function per old version: MIGRATIONS[1] turns v1 data into v2.
 const MIGRATIONS = {
+  9: (old) => { // v10 caps Lyra and Eldric at 10; levels above it are refunded at their gold price
+    const heroes = { ...old.progress?.heroes };
+    let refund = 0;
+    for (const id of HERO_RULES.starters) {
+      const level = heroes[id]?.level;
+      if (!Number.isInteger(level) || level <= capOf(id) || level > HERO_RULES.levelCap) continue;
+      for (let l = capOf(id); l < level; l++) refund += levelCost(l);
+      heroes[id] = { level: capOf(id), xp: 0 };
+    }
+    if (!refund) return old;
+    const gold = Number.isInteger(old.progress.gold) ? old.progress.gold : 0;
+    return { ...old, progress: { ...old.progress, heroes, gold: Math.min(ECONOMY.cap, gold + refund) } };
+  },
   1: (old) => old, // v2 added upgrade levels; sanitize fills them in
   8: (old) => old, // v9 added equipment; sanitize fills it in
   7: (old) => old, // v8 added the campaign; sanitize fills it in
@@ -726,7 +746,8 @@ function heroData(p) {
   for (const id of Object.keys(HEROES)) {
     const h = p.heroes?.[id];
     if (!isObject(h) && !HERO_RULES.starters.includes(id)) continue;
-    heroes[id] = { level: int(h?.level, 1, HERO_RULES.levelCap, 1), xp: int(h?.xp, 0, 1e12, 0) };
+    const level = Math.min(int(h?.level, 1, HERO_RULES.levelCap, 1), capOf(id));
+    heroes[id] = { level, xp: level < capOf(id) ? int(h?.xp, 0, 1e12, 0) : 0 };
   }
   const picked = Array.isArray(p.formation) ? p.formation : [];
   const formation = [...new Set(picked)].filter((id) => Object.hasOwn(heroes, id)).slice(0, HERO_RULES.slots + (p.levels?.capacity === 1 ? 1 : 0));
@@ -834,6 +855,10 @@ function createSaveStore(storage, log) {
         log.warn('Save is from a newer version; leaving it untouched');
         return { data: defaults(), status: 'newer' };
       }
+      if (raw.version === 9) {
+        try { storage.setItem(CONFIG.saveKey + '.v9', text); }
+        catch (e) { log.warn('Pre-upgrade copy not kept', e.name); }
+      }
       while (raw.version < CONFIG.saveVersion) {
         raw = { ...MIGRATIONS[raw.version](raw), version: raw.version + 1 };
       }
@@ -848,7 +873,7 @@ function createSaveStore(storage, log) {
   }
   // The backup of a damaged save is old progress too, so a reset removes it.
   function dropBackup() {
-    try { storage.removeItem(CONFIG.saveKey + '.bak'); }
+    try { for (const ext of ['.bak', '.v9']) storage.removeItem(CONFIG.saveKey + ext); }
     catch (e) { log.warn('Backup not removed', e.name); }
   }
   return { load, write, dropBackup };
@@ -921,7 +946,7 @@ function createBattle(p, rng = Math.random, stageId = null) {
     emit(f.e.boss ? 'bossDown' : 'death');
     b.hits.push({ x: f.x, y: f.y, burst: f.e.size * (f.e.boss ? 3 : 1), color: f.e.color, t: 0.4 });
     add(p, 'gold', Math.round(f.gold * (1 + upgradeBonus(p, 'gold'))), f.e.boss ? 'boss' : 'battle', f.type);
-    for (const h of b.heroes) if (gainXp(p.heroes[h.id], f.xp)) { note(h.x + 10, h.y - 20, 'Level up!'); emit('level'); }
+    for (const h of b.heroes) if (gainXp(p.heroes[h.id], f.xp, capOf(h.id))) { note(h.x + 10, h.y - 20, evolutionReady(h.id, p.heroes[h.id].level) ? 'Evolution unlocked!' : 'Level up!'); emit('level'); }
   }
   function enemyTurn(f, dt) {
     const e = f.e;
@@ -2298,9 +2323,9 @@ try {
         shop[i].disabled = !waiting || progress.gold < cost(progress, k);
       });
       progress.formation.forEach((id, i) => {
-        const { level } = progress.heroes[id], max = level >= HERO_RULES.levelCap;
-        const text = `${HEROES[id].name} ${level}: ${max ? 'max' : levelCost(level) + ' gold'}`;
-        trainers[i].update(text, `Level up ${text}${max ? '' : why(levelCost(level))}`, max ? 'max' : `${levelCost(level)}`);
+        const { level } = progress.heroes[id], max = level >= capOf(id), evo = evolutionReady(id, level);
+        const text = `${HEROES[id].name} ${level}: ${evo ? 'evolution unlocked' : max ? 'max' : levelCost(level) + ' gold'}`;
+        trainers[i].update(text, `Level up ${text}${max ? '' : why(levelCost(level))}`, evo ? '★' : max ? 'max' : `${levelCost(level)}`);
         trainers[i].disabled = !waiting || max || progress.gold < levelCost(level);
       });
       // Game rows hidden behind the top HUD (0 in portrait), so boss text is drawn below it.
@@ -2341,22 +2366,33 @@ try {
     const cards = Object.entries(HEROES).map(([id, d]) => {
       const own = p.heroes[id], level = own?.level ?? 1, s = heroStats(p, id, level), inTeam = p.formation.includes(id);
       const card = el('section'), face = el('span', d.name[0]);
+      const cap = capOf(id), evo = evolutionReady(id, level);
       face.style.background = d.color;
       card.append(face, el('h2', `${d.name}, ${d.role}`),
-        el('p', own ? `Level ${level}, XP ${level >= HERO_RULES.levelCap ? 'max' : own.xp + '/' + xpNeed(level)}${inTeam ? ', in team' : ''}` : 'Locked'),
+        el('p', own ? `Level ${level} / ${cap}${inTeam ? ', in team' : ''}` : 'Locked'),
         el('p', d.about),
         el('p', `HP ${s.hp}, attack ${Math.round(s.attack)}, defense ${s.defense}, every ${s.interval.toFixed(2)}s, range ${d.range}, crit ${Math.round(s.crit * 100)}% for ${s.critDamage.toFixed(1)}×`),
         el('p', `Skill: ${d.skill.name}, every ${d.skill.cooldown}s`),
         slots(id));
-      if (own && level < HERO_RULES.levelCap) card.append(meter(own.xp / xpNeed(level), 'XP', 'xp'));
+      if (own) card.append(level < cap ? meter(own.xp / xpNeed(level), `XP ${own.xp} / ${xpNeed(level)}`, 'xp')
+        : meter(1, evo ? '★ Evolution unlocked' : 'Max level', 'xp'));
+      if (d.evolutions) {
+        card.append(el('p', evo ? 'Class choices arrive in a later update.' : `Level ${cap}: class evolution`));
+        if (evo) {
+          const choices = el('div');
+          choices.className = 'slots';
+          choices.append(el('b', 'Class 1: coming soon'), el('b', 'Class 2: coming soon'));
+          card.append(choices);
+        }
+      }
       if (!own) card.append(button(`Recruit: ${d.cost} gold`, recruit, id, p.gold < d.cost));
       else card.append(
         button(inTeam ? 'Remove from team' : 'Add to team', toggle, id,
           inTeam ? p.formation.length === 1 : p.formation.length >= (HERO_RULES.slots + p.levels.capacity)),
-        button(level >= HERO_RULES.levelCap ? 'Max level' : `Level up: ${levelCost(level)} gold`, levelUp, id,
-          level >= HERO_RULES.levelCap || p.gold < levelCost(level)));
+        button(level >= cap ? 'Max level' : `Level up: ${levelCost(level)} gold`, levelUp, id,
+          level >= cap || p.gold < levelCost(level)));
       const price = own ? levelCost(level) : d.cost;
-      if (level < HERO_RULES.levelCap && p.gold < price) card.append(el('p', `Need ${price - p.gold} more gold`));
+      if ((!own || level < cap) && p.gold < price) card.append(el('p', `Need ${price - p.gold} more gold`));
       return card;
     });
     root.className = 'heroes';
