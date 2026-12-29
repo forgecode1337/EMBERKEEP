@@ -190,8 +190,8 @@ const UPGRADES = Object.freeze({
 const RESEARCH = Object.freeze(['military', 'defense', 'economy']);
 
 const CONFIG = Object.freeze({
-  gameVersion: '0.21.0',
-  saveVersion: 10,
+  gameVersion: '0.22.0',
+  saveVersion: 11,
   saveKey: 'ikd.save',
   debug: false, // set false for release
   defaultSettings: Object.freeze({ music: 70, sfx: 80, speed: 1, master: 80, musicOn: true, sfxOn: true, quality: 'medium' }),
@@ -246,12 +246,10 @@ const HEROES = Object.freeze({
   roland: { name: 'Roland', role: 'Knight', color: '#b9c2d0', about: 'Holds the line and takes hits.', cost: 60,
     hp: 220, attack: 14, defense: 40, interval: 1, range: 45, crit: 0.1, critDamage: 1.5, melee: true,
     skill: { name: 'Heavy Strike', type: 'damage', cooldown: 6, power: 3 } },
-  lyra: { name: 'Lyra', role: 'Archer', growth: { speed: 0.03 }, evolutions: [], // Phase 4 adds two classes
-    color: '#2e7d4f', about: 'Fast, long-range arrows.', cost: 0,
+  lyra: { name: 'Lyra', role: 'Archer', growth: { speed: 0.03 }, evolves: true, color: '#2e7d4f', about: 'Fast, long-range arrows.', cost: 0,
     hp: 90, attack: 8, defense: 5, interval: 0.7, range: 430, crit: 0.2, critDamage: 1.8, flight: 600,
     skill: { name: 'Precision Shot', type: 'damage', cooldown: 7, power: 4 } },
-  eldric: { magic: true, name: 'Eldric', role: 'Apprentice Mage', growth: { skill: 0.03 }, evolutions: [], // Phase 4 adds two classes
-    color: '#6a4bb0', about: 'Slow magic that hits groups.', cost: 0,
+  eldric: { magic: true, name: 'Eldric', role: 'Apprentice Mage', growth: { skill: 0.03 }, evolves: true, color: '#6a4bb0', about: 'Slow magic that hits groups.', cost: 0,
     hp: 80, attack: 10, defense: 5, interval: 2, range: 380, crit: 0.05, critDamage: 1.5, flight: 350, splash: 60,
     skill: { name: 'Arcane Blast (slows)', type: 'damage', cooldown: 9, power: 2.5, splash: 90, slow: 3 } },
   seraphine: { magic: true, name: 'Seraphine', role: 'Priest', color: '#f1d98a', about: 'Heals the castle and Roland.', cost: 150,
@@ -262,6 +260,28 @@ const HEROES = Object.freeze({
     passive: { castleGuard: 0.1 },
     skill: { name: 'Reinforce', type: 'guard', cooldown: 14, power: 0.4, duration: 5 } },
 });
+// Level 10 classes. Multipliers apply to the hero's level stats; `skill` replaces the starting skill.
+const CLASSES = Object.freeze({
+  lyra: {
+    ranger: { name: 'Ranger', role: 'Rapid multi-target archer', about: 'Strengths: speed and crowds. +30% attack speed, +15% critical chance, hits 3 enemies (extra arrows deal 50%). Skill Arrow Volley hits 5.',
+      speed: 1.3, crit: 0.15, arrows: 3, skill: { name: 'Arrow Volley', type: 'damage', cooldown: 7, power: 2, targets: 5 } },
+    sniper: { name: 'Sniper', role: 'Long-range boss hunter', about: 'Strengths: armored targets and bosses. +70 range, +90% damage, ignores armor, slower shots. Skill Deadeye is one huge hit.',
+      attack: 1.9, speed: 0.75, range: 70, pierce: true, skill: { name: 'Deadeye', type: 'damage', cooldown: 8, power: 6 } },
+  },
+  eldric: {
+    archmage: { name: 'Archmage', role: 'Area damage caster', about: 'Strengths: groups. +50% magic damage and a wider blast. Skill Meteor strikes a large area and slows.',
+      attack: 1.5, splash: 85, skill: { name: 'Meteor', type: 'damage', cooldown: 9, power: 4, splash: 120, slow: 3 } },
+    summoner: { name: 'Summoner', role: 'Battlefield support', about: 'Strengths: holding the road. Skill Summon Golem calls up to 2 golems that block and fight ground enemies.',
+      skill: { name: 'Summon Golem', type: 'summon', cooldown: 6, power: 0.8, max: 2 } },
+  },
+});
+// Permanent: only from Level 10, only once, never mid-wave.
+function evolve(p, id, key) {
+  const h = p.heroes[id];
+  if (upgradesLocked() || !h || h.evolution || !evolutionReady(id, h.level) || !Object.hasOwn(CLASSES[id], key)) return false;
+  h.evolution = key;
+  return true;
+}
 // One line per wave as type:count. Bosses come last so they arrive after their escort.
 const WAVE_LIST = ['goblin:4', 'goblin:6', 'goblin:4 skeleton:3', 'goblin:4 wolf:4', 'skeleton:5 orc:2',
   'goblin:6 orc:1 darkmage:2', 'wolf:9', 'skeleton:5 orc:3', 'goblin:6 wyvern:4', 'goblin:4 king:1',
@@ -542,14 +562,19 @@ function stageDrop(p, stage, first, rng) {
 const R = HERO_RULES;
 
 // Heroes with an evolution path stop at the milestone until they evolve.
-const capOf = (id) => (HEROES[id].evolutions ? R.evolveLevel : R.levelCap);
-const evolutionReady = (id, level) => !!HEROES[id].evolutions && level >= R.evolveLevel;
-const stats = (id, level) => {
+const capOf = (id) => (HEROES[id].evolves ? R.evolveLevel : R.levelCap);
+const evolutionReady = (id, level) => !!HEROES[id].evolves && level >= R.evolveLevel;
+const stats = (id, level, evo) => {
   const h = HEROES[id], n = level - 1;
-  return { ...h, hp: Math.round(h.hp * (1 + R.hpPerLevel * n)), attack: h.attack * (1 + R.attackPerLevel * n),
+  const out = { ...h, hp: Math.round(h.hp * (1 + R.hpPerLevel * n)), attack: h.attack * (1 + R.attackPerLevel * n),
     defense: h.defense + 2 * n,
     interval: h.interval / (1 + (h.growth?.speed ?? 0) * n),
     skill: { ...h.skill, power: h.skill.power * (1 + (h.growth?.skill ?? 0) * n) } };
+  const c = CLASSES[id]?.[evo];
+  if (!c) return out;
+  return { ...out, attack: out.attack * (c.attack ?? 1), interval: out.interval / (c.speed ?? 1), range: out.range + (c.range ?? 0),
+    crit: out.crit + (c.crit ?? 0), splash: c.splash ?? out.splash, arrows: c.arrows, pierce: c.pierce,
+    skill: { ...c.skill, power: c.skill.power * (1 + (h.growth?.skill ?? 0) * n) } };
 };
 const levelCost = (level) => Math.round(R.levelCost * R.levelCostGrowth ** (level - 1));
 const xpNeed = (level) => Math.round(R.xp * R.xpGrowth ** (level - 1));
@@ -638,7 +663,7 @@ function buyUpgrade(p, id) {
   return true;
 }
 function heroStats(p, id, level = p.heroes[id]?.level ?? 1) {
-  const s = stats(id, level), b = (k) => upgradeBonus(p, k), lyra = id === 'lyra';
+  const s = stats(id, level, p.heroes[id]?.evolution), b = (k) => upgradeBonus(p, k), lyra = id === 'lyra';
   // Order: base and level, then upgrades and research, then equipment. Each layer applies once.
   const g = gearBonus(p, id), gear = (k) => g[k] ?? 0, cap = GEAR.reductionCap;
   const out = { ...s,
@@ -704,6 +729,7 @@ function collect(p) {
 
 // Add one function per old version: MIGRATIONS[1] turns v1 data into v2.
 const MIGRATIONS = {
+  10: (old) => old, // v11 added hero classes; nobody has one yet
   9: (old) => { // v10 caps Lyra and Eldric at 10; levels above it are refunded at their gold price
     const heroes = { ...old.progress?.heroes };
     let refund = 0;
@@ -748,6 +774,7 @@ function heroData(p) {
     if (!isObject(h) && !HERO_RULES.starters.includes(id)) continue;
     const level = Math.min(int(h?.level, 1, HERO_RULES.levelCap, 1), capOf(id));
     heroes[id] = { level, xp: level < capOf(id) ? int(h?.xp, 0, 1e12, 0) : 0 };
+    if (evolutionReady(id, level) && Object.hasOwn(CLASSES[id], h?.evolution ?? '')) heroes[id].evolution = h.evolution;
   }
   const picked = Array.isArray(p.formation) ? p.formation : [];
   const formation = [...new Set(picked)].filter((id) => Object.hasOwn(heroes, id)).slice(0, HERO_RULES.slots + (p.levels?.capacity === 1 ? 1 : 0));
@@ -886,14 +913,14 @@ const maxHp = (p) => Math.round((100 + 40 * (p.levels.castle ?? 0)) * (1 + upgra
 function createBattle(p, rng = Math.random, stageId = null) {
   const stage = stageId ? stageById(stageId) : null;
   let index = 0; // wave within a campaign stage
-  const b = { hp: 0, foes: [], shots: [], hits: [], queue: [], phase: 'prep', timer: 0, hurt: 0, guard: 0, guardPower: 0, events: [] };
+  const b = { hp: 0, foes: [], shots: [], hits: [], minions: [], queue: [], phase: 'prep', timer: 0, hurt: 0, guard: 0, guardPower: 0, events: [] };
   // Sound and effects listen to these; they never affect the rules.
   const emit = (name) => { if (b.events.length < 32) b.events.push(name); };
   // Ground heroes block the road; the others stand on the wall. Heroes already on the field keep their cooldowns.
   function muster() {
     b.heroes = p.formation.map((id, i) => Object.assign(
-      b.heroes?.find((h) => h.id === id) ?? { id, melee: !!HEROES[id].melee, cool: 0, skillCool: 2, hp: 0 },
-      { x: HEROES[id].melee ? 122 : 18 + i * 22, y: HEROES[id].melee ? 225 : 90 }));
+      b.heroes?.find((h) => h.id === id) ?? { id, melee: !!HEROES[id].melee, cool: 0, skillCool: 2, swing: 0, hp: 0 },
+      { cls: p.heroes[id].evolution, x: HEROES[id].melee ? 122 : 18 + i * 22, y: HEROES[id].melee ? 225 : 90 }));
   }
   const cooldown = {};
   b.wall = { hp: 0, max: 0 };
@@ -906,7 +933,7 @@ function createBattle(p, rng = Math.random, stageId = null) {
     const wave = currentWave();
     muster();
     b.queue = Object.entries(wave.enemies).flatMap(([type, n]) => Array(n).fill(type));
-    Object.assign(b, { hp: maxHp(p), phase: 'prep', timer: 0, shots: [], guard: 0 });
+    Object.assign(b, { hp: maxHp(p), phase: 'prep', timer: 0, shots: [], minions: [], guard: 0 });
     for (const h of b.heroes) h.hp = statsOf(h).hp; // fallen heroes return each wave
     const level = p.structures.wall;
     b.wall.max = b.wall.hp = level ? defenseStats(p, 'wall').health : 0;
@@ -934,9 +961,9 @@ function createBattle(p, rng = Math.random, stageId = null) {
     b.hurt = 0.2;
   }
   const note = (x, y, text) => b.hits.push({ x, y, text, t: 0.6 });
-  function damageFoe(f, amount, magic, crit) {
+  function damageFoe(f, amount, magic, crit, pierce) {
     if (f.dead) return;
-    amount *= 1 - ((magic ? f.e.resist : f.e.armor) ?? 0);
+    amount *= 1 - ((magic ? f.e.resist : pierce ? 0 : f.e.armor) ?? 0);
     f.hp -= amount;
     f.flash = 0.12;
     note(f.x, f.y - f.e.size - 10, Math.round(amount));
@@ -956,11 +983,14 @@ function createBattle(p, rng = Math.random, stageId = null) {
     if (e.regen) f.hp = Math.min(f.max, f.hp + f.max * e.regen * dt);
     const rate = f.slow > 0 ? 1 - f.slowPower : 1;
     // Flyers ignore ground heroes. Ranged enemies keep their distance from the castle.
-    const blocker = e.flying ? null : b.heroes.find((h) => h.melee && h.hp > 0);
+    // The front-most ally on the road blocks: a melee hero or a summoned golem.
+    const blocker = e.flying ? null : [...b.heroes.filter((h) => h.melee), ...b.minions]
+      .filter((h) => h.hp > 0).sort((m, n) => n.x - m.x)[0];
     const stop = (blocker && !e.ranged ? blocker.x : BATTLE.castleX) + e.range;
     if (f.x > stop) { f.x = Math.max(stop, f.x - e.speed * rate * dt); return; }
     const hit = (hero, amount) => {
       if (!hero) return damageCastle(amount, !e.flying);
+      if (hero.minion) { hero.hp -= amount; return; }
       const s = statsOf(hero);
       hero.hp -= e.magic ? amount * (1 - s.resist) : (amount * (1 - s.reduction) * 100) / (100 + s.defense);
     };
@@ -978,7 +1008,7 @@ function createBattle(p, rng = Math.random, stageId = null) {
         if (e.special.kind === 'breath') {
           emit('boss');
           damageCastle(amount);
-          for (const h of b.heroes) if (h.melee && h.hp > 0) hit(h, amount);
+          for (const h of [...b.heroes.filter((a) => a.melee), ...b.minions]) if (h.hp > 0) hit(h, amount);
           b.hits.push({ x: f.x, y: f.y, fire: true, t: 0.6 });
         } else attack(amount);
         f.special = e.special.every;
@@ -1021,9 +1051,13 @@ function createBattle(p, rng = Math.random, stageId = null) {
     h.swing = 0.2;
     emit(skill ? 'skill' : h.id === 'lyra' ? 'arrow' : 'hit');
     const shot = { crit: crit > 1, target, x: h.x, y: h.y, damage: s.attack * power * crit, color: s.color,
-      magic: s.magic, flight: s.flight, splash: skill?.splash ?? s.splash, slow: skill?.slow, big: !!skill };
-    if (h.melee) damageFoe(target, shot.damage, shot.magic, shot.crit);
-    else b.shots.push(shot);
+      magic: s.magic, flight: s.flight, splash: skill?.splash ?? s.splash, slow: skill?.slow, pierce: s.pierce, big: !!skill };
+    if (h.melee) return damageFoe(target, shot.damage, shot.magic, shot.crit);
+    b.shots.push(shot);
+    const count = skill ? skill.targets : s.arrows;
+    if (!count) return;
+    const others = b.foes.filter((f) => f !== target && !f.dead && f.x - h.x <= s.range).sort((m, n) => m.x - n.x);
+    for (const f of others.slice(0, count - 1)) b.shots.push({ ...shot, target: f, damage: shot.damage * (skill ? 1 : 0.5) });
   }
   function act(h, dt) {
     const s = statsOf(h), skill = s.skill;
@@ -1036,6 +1070,14 @@ function createBattle(p, rng = Math.random, stageId = null) {
     if (h.skillCool <= 0) {
       let used = false;
       if (skill.type === 'damage' && target) { strike(h, s, target, skill.power, skill); used = true; }
+      if (skill.type === 'summon' && b.foes.length) {
+        b.minions = b.minions.filter((m) => m.hp > 0);
+        if (b.minions.length < skill.max) {
+          const x = b.minions.some((m) => m.x === 140) ? 162 : 140, hp = Math.round(s.hp * skill.power * 2);
+          b.minions.push({ minion: true, x, y: 228, hp, max: hp, damage: s.attack * skill.power, cool: 0 });
+          used = true;
+        }
+      }
       const hurt = b.heroes.filter((a) => a.melee && a.hp > 0 && a.hp < statsOf(a).hp);
       if (skill.type === 'heal' && (b.hp < maxHp(p) || hurt.length)) {
         const amount = s.attack * skill.power;
@@ -1065,7 +1107,7 @@ function createBattle(p, rng = Math.random, stageId = null) {
     if (gap > step) { s.x += (dx / gap) * step; s.y += (dy / gap) * step; return true; }
     for (const f of s.splash ? b.foes.filter((f) => Math.abs(f.x - t.x) < s.splash && (s.air !== false || !f.e.flying)) : [t]) {
       if (s.slow) applySlow(f, s.slowPower ?? 0.5, s.slow);
-      damageFoe(f, s.damage, s.magic, s.crit);
+      damageFoe(f, s.damage, s.magic, s.crit, s.pierce);
     }
     return false;
   }
@@ -1125,6 +1167,12 @@ function createBattle(p, rng = Math.random, stageId = null) {
     b.hp = Math.min(maxHp(p), b.hp + upgradeBonus(p, 'regen') * dt);
     for (const f of b.foes) enemyTurn(f, dt);
     for (const h of b.heroes) act(h, dt);
+    for (const m of b.minions) {
+      m.cool -= dt;
+      const target = m.hp > 0 && m.cool <= 0 && findTarget(m.x, 55, false);
+      if (target) { damageFoe(target, m.damage, true); m.cool = 1; }
+    }
+    b.minions = b.minions.filter((m) => m.hp > 0);
     towers(dt);
     b.shots = b.shots.filter((s) => fly(s, dt));
     b.foes = b.foes.filter((f) => !f.dead);
@@ -1283,6 +1331,13 @@ function heroRig(r, u, pose, hurt, { limb, skin = '#f2c091', boot = '#4a3020', b
   return { hx, hy, neck, hip,
     arm: () => { bone(r, limb, t, [neck[0], neck[1] + 1], mid([neck[0], neck[1] + 1], front, 0, 3), front); ball(r, skin, front[0], front[1], 2, false); ball(r, skin, back[0], back[1], 2, false); } };
 }
+// Headgear and extras that set each class apart.
+const CLASS_LOOK = {
+  ranger(r, x, y) { r('#7ac943', x - 8, y - 8, 15, 4); r('#7ac943', x - 5, y - 11, 8, 3); r('#ff5a3c', x - 10, y - 13, 3, 7); r('#7ac943', x - 9, y - 4, 3, 10); },
+  sniper(r, x, y) { r('#3b4252', x - 11, y - 6, 22, 3); r('#3b4252', x - 6, y - 12, 12, 6); r('#e0524a', x - 6, y - 8, 12, 2); r('#e0524a', x - 8, y + 6, 12, 3); r('#4fd8ff', x + 5, y - 2, 4, 3); },
+  archmage(r, x, y) { r('#c0303a', x - 11, y - 6, 22, 4); r('#c0303a', x - 6, y - 11, 12, 5); r('#c0303a', x - 4, y - 14, 6, 3); r('#ffd23f', x - 6, y - 8, 12, 2); for (const [dx, dy] of [[-13, 2], [11, -12]]) { r('#ff8a1f', x + dx, y + dy, 4, 5); r('#ffd23f', x + dx + 1, y + dy + 2, 2, 2); } },
+  summoner(r, x, y) { r('#1f9e89', x - 9, y - 8, 17, 6); r('#1f9e89', x - 10, y - 3, 4, 11); r('#1f9e89', x - 6, y - 14, 5, 7); r('#8fe3d0', x - 15, y - 10, 6, 6); r('#140f1c', x - 13, y - 8, 1, 2); r('#140f1c', x - 11, y - 8, 1, 2); },
+};
 const HERO_ART = {
   roland(r, u, pose, hurt) {
     const hand = [[29, 24], [22, 12], [28, 23], [27, 13], [26, 30]][pose];
@@ -1301,7 +1356,7 @@ const HERO_ART = {
     ball(r, '#c49a45', 8, 25 + u, 6); ball(r, '#3d5a8c', 8, 25 + u, 4); r('#f3d78c', 7, 22 + u, 2, 7); r('#f3d78c', 5, 24 + u, 6, 2);
     if (pose === 3) sparks(r, '#ffd23f', [[35, 6], [21, 2], [36, 18]]);
   },
-  lyra(r, u, pose, hurt) {
+  lyra(r, u, pose, hurt, cls) {
     const pull = [0, 9, -1, 7, 0][pose], bx = [30, 30, 33, 30, 28][pose], by = [23, 22, 22, 20, 31][pose];
     const string = [bx - 3 - Math.max(0, pull), by];
     const back = [[13, 27], string, [11, 19], string, [10, 31]][pose];
@@ -1313,6 +1368,7 @@ const HERO_ART = {
     const { hx, hy } = f;
     r('#c8782e', hx - 7, hy - 5, 4, 12); r('#c8782e', hx - 9, hy + 3, 3, 8); r('#2e7d4f', hx - 7, hy - 7, 14, 4); r('#2e7d4f', hx - 5, hy - 9, 9, 2); r('#55a86e', hx - 4, hy - 8, 5, 1); r('#c8782e', hx - 3, hy - 3, 9, 1);
     r('#1c4f36', hx - 8, hy - 3, 2, 7); r('#c0473a', hx - 11, hy - 10, 5, 2); r('#c0473a', hx - 9, hy - 8, 3, 2);
+    CLASS_LOOK[cls]?.(r, hx, hy);
     f.arm();
     const top = [bx - 3, by - 12], bot = [bx - 3, by + 12];
     bone(r, '#a8703a', 2, top, [bx + 2, by - 6], [bx + 3, by], [bx + 2, by + 6], bot);
@@ -1324,7 +1380,7 @@ const HERO_ART = {
     if (pose === 2) for (const y of [by - 2, by + 2]) r('#e8f0ff88', 35, y, 5, 1);
     if (pose === 3) sparks(r, '#8dffb0', [[bx + 7, by], [34, 8]]);
   },
-  eldric(r, u, pose, hurt) {
+  eldric(r, u, pose, hurt, cls) {
     const x = [30, 27, 33, 30, 30][pose], y = [8, 5, 14, 3, 26][pose], hand = [x, [24, 18, 24, 17, 32][pose]];
     const f = heroRig(r, u, pose, hurt, { limb: '#7e62c4', boot: '#2b1f4a', back: pose === 3 ? [8, 17] : [10, 26], front: hand, head: 6, torso: () => {
       cloth(r, '#6a4bb0', 17, 19 + u, 6, 31, 11); r('#f3d78c', 17, 21 + u, 1, 10); r('#f3d78c', 12, 30, 11, 1); r('#4a3020', 14, 25, 7, 1);
@@ -1333,6 +1389,7 @@ const HERO_ART = {
     r('#e6e6f0', hx - 2, hy + 4, 9, 4); r('#e6e6f0', hx, hy + 8, 6, 3); r('#c4c4d8', hx + 1, hy + 11, 3, 3); r('#e6e6f0', hx - 7, hy - 1, 3, 8);
     r('#432d78', hx - 10, hy - 5, 20, 3); cloth(r, '#6a4bb0', hx - 1, hy - 11, 4, hy - 5, 12); r('#6a4bb0', hx - 7, hy - 13, 6, 3); r('#f3d78c', hx - 7, hy - 7, 12, 1); r('#fff1a8', hx + 1, hy - 10, 2, 2);
     line(r, '#8a6244', x, y + 5, hand[0], Math.min(38, hand[1] + 13), 2); r('#c49a45', x - 3, y + 3, 7, 2); ball(r, '#4fd8ff', x, y, 4); r('#e8fbff', x - 2, y - 2, 2, 2);
+    CLASS_LOOK[cls]?.(r, hx, hy);
     f.arm();
     if (pose === 1 || pose === 2) sparks(r, '#c9a8ff', [[x - 6, y - 1], [x + 6, y + 3]]);
     if (pose === 3) sparks(r, '#c9a8ff', [[x - 7, y], [x + 7, y - 1], [x + 5, y + 7], [8, 13]]);
@@ -1374,9 +1431,9 @@ function drawHero(ctx, h, d, now) {
   const pose = down ? 4 : h.skillCool > d.skill.cooldown - 0.5 ? 3 : h.swing > 0 ? 2 : h.cool > 0 && h.cool < 0.25 ? 1 : 0;
   const u = !down && !pose && Math.sin(now * 3 + h.x) > 0.4 ? 1 : 0;
   const hurt = now < seen.until;
-  const img = cached(`hero,${h.id},${pose},${u},${hurt},${down}`, 44, 44, (g) => {
-    const art = cached(`art,${h.id},${pose},${u},${hurt}`, 40, 40, (a) => HERO_ART[h.id]((c, x, y, w, t) => rect(a, c, x, y, w, t), u, pose, hurt));
-    const tint = (color) => cached(`tint,${h.id},${pose},${u},${hurt},${color}`, 40, 40, (t) => { t.drawImage(art, 0, 0); t.globalCompositeOperation = 'source-in'; rect(t, color, 0, 0, 40, 40); });
+  const img = cached(`hero,${h.id},${h.cls},${pose},${u},${hurt},${down}`, 44, 44, (g) => {
+    const art = cached(`art,${h.id},${h.cls},${pose},${u},${hurt}`, 40, 40, (a) => HERO_ART[h.id]((c, x, y, w, t) => rect(a, c, x, y, w, t), u, pose, hurt, h.cls));
+    const tint = (color) => cached(`tint,${h.id},${h.cls},${pose},${u},${hurt},${color}`, 40, 40, (t) => { t.drawImage(art, 0, 0); t.globalCompositeOperation = 'source-in'; rect(t, color, 0, 0, 40, 40); });
     for (const [x, y] of [[1, 2], [3, 2], [2, 1], [2, 3]]) g.drawImage(tint('#140f1c'), x, y);
     g.drawImage(hurt ? tint('#ffffff') : down ? tint('#777777') : art, 2, 2);
   });
@@ -1708,8 +1765,15 @@ function draw(ctx, b, maxHealth, p, quality = 'medium', headroom = 0) {
     }
   }
   drawDeaths(ctx, b, looks, now);
+  for (const m of b.minions) {
+    const x = m.x, y = m.y, c = '#8fe3d0';
+    shadow(x, y + 12, 9);
+    box(INK, x - 6, y - 14, 12, 11); box(c, x - 4, y - 12, 8, 7); box(INK, x - 1, y - 10, 2, 2); box(INK, x + 2, y - 10, 2, 2);
+    box(c, x - 1, y - 5, 3, 11); box(c, x - 7, y - 2, 15, 3); box(c, x - 5, y + 5, 3, 7); box(c, x + 3, y + 5, 3, 7);
+    bar(x - 9, y - 19, 18, 3, m.hp / m.max);
+  }
   for (const h of b.heroes) {
-    const d = HEROES[h.id], down = h.melee && h.hp <= 0;
+    const d = { ...HEROES[h.id], skill: CLASSES[h.id]?.[h.cls]?.skill ?? HEROES[h.id].skill }, down = h.melee && h.hp <= 0;
     if (h.melee) shadow(h.x, h.y + 15, 11);
     drawHero(ctx, h, d, now);
     box('#1d2b45', h.x - 10, h.y - 23, 20, 3);
@@ -2024,11 +2088,11 @@ function pixelIcon(name) {
   return svg;
 }
 // Hero icons reuse the battlefield art.
-function heroIcon(id) {
+function heroIcon(id, cls) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 32;
   const g = canvas.getContext('2d');
-  HERO_ART[id]((c, x, y, w, h) => rect(g, c, x - 4, y, w, h), 0, 0);
+  HERO_ART[id]((c, x, y, w, h) => rect(g, c, x - 4, y, w, h), 0, 0, false, cls);
   return Object.assign(document.createElement('img'), { src: canvas.toDataURL(), alt: '' });
 }
 // A button that is an icon in landscape and keeps its words in portrait.
@@ -2255,7 +2319,7 @@ try {
     const shop = shopIds.map((k) =>
       iconButton(UPGRADES[k].name, pixelIcon(UPGRADES[k].name), () => { if (battle.buy(k)) { commit(); battle.refresh(); hud(); } }));
     const trainers = progress.formation.map((id) =>
-      iconButton(HEROES[id].name, heroIcon(id), () => { if (levelUp(progress, id)) { commit(); battle.refresh(); hud(); } }));
+      iconButton(HEROES[id].name, heroIcon(id, progress.heroes[id].evolution), () => { if (levelUp(progress, id)) { commit(); battle.refresh(); hud(); } }));
     (trainers[0] ?? shop[0]).classList.add('gap');
     speed = app.data.settings.speed;
     const speedButton = iconButton('Speed', pixelIcon('Speed'), () => {
@@ -2324,8 +2388,8 @@ try {
       });
       progress.formation.forEach((id, i) => {
         const { level } = progress.heroes[id], max = level >= capOf(id), evo = evolutionReady(id, level);
-        const text = `${HEROES[id].name} ${level}: ${evo ? 'evolution unlocked' : max ? 'max' : levelCost(level) + ' gold'}`;
-        trainers[i].update(text, `Level up ${text}${max ? '' : why(levelCost(level))}`, evo ? '★' : max ? 'max' : `${levelCost(level)}`);
+        const text = `${HEROES[id].name} ${level}: ${evo && !progress.heroes[id].evolution ? 'choose a class' : max ? 'max' : levelCost(level) + ' gold'}`;
+        trainers[i].update(text, `Level up ${text}${max ? '' : why(levelCost(level))}`, evo && !progress.heroes[id].evolution ? '★' : max ? 'max' : `${levelCost(level)}`);
         trainers[i].disabled = !waiting || max || progress.gold < levelCost(level);
       });
       // Game rows hidden behind the top HUD (0 in portrait), so boss text is drawn below it.
@@ -2368,23 +2432,18 @@ try {
       const card = el('section'), face = el('span', d.name[0]);
       const cap = capOf(id), evo = evolutionReady(id, level);
       face.style.background = d.color;
-      card.append(face, el('h2', `${d.name}, ${d.role}`),
+      const cls = CLASSES[id]?.[own?.evolution];
+      if (cls) { const art = heroIcon(id, own.evolution); art.style.cssText = 'align-self:center;width:96px;height:96px;image-rendering:pixelated;border:2px solid var(--gold)'; card.style.borderColor = 'var(--gold)'; card.append(art); }
+      else card.append(face);
+      card.append(el('h2', `${d.name}, ${cls ? '★ ' + cls.name : d.role}`),
         el('p', own ? `Level ${level} / ${cap}${inTeam ? ', in team' : ''}` : 'Locked'),
-        el('p', d.about),
-        el('p', `HP ${s.hp}, attack ${Math.round(s.attack)}, defense ${s.defense}, every ${s.interval.toFixed(2)}s, range ${d.range}, crit ${Math.round(s.crit * 100)}% for ${s.critDamage.toFixed(1)}×`),
-        el('p', `Skill: ${d.skill.name}, every ${d.skill.cooldown}s`),
+        el('p', cls?.about ?? d.about),
+        el('p', `HP ${s.hp}, attack ${Math.round(s.attack)}, defense ${s.defense}, every ${s.interval.toFixed(2)}s, range ${s.range}, crit ${Math.round(s.crit * 100)}% for ${s.critDamage.toFixed(1)}×`),
+        el('p', `Skill: ${s.skill.name}, every ${s.skill.cooldown}s`),
         slots(id));
       if (own) card.append(level < cap ? meter(own.xp / xpNeed(level), `XP ${own.xp} / ${xpNeed(level)}`, 'xp')
-        : meter(1, evo ? '★ Evolution unlocked' : 'Max level', 'xp'));
-      if (d.evolutions) {
-        card.append(el('p', evo ? 'Class choices arrive in a later update.' : `Level ${cap}: class evolution`));
-        if (evo) {
-          const choices = el('div');
-          choices.className = 'slots';
-          choices.append(el('b', 'Class 1: coming soon'), el('b', 'Class 2: coming soon'));
-          card.append(choices);
-        }
-      }
+        : meter(1, cls ? `★ ${cls.name}` : evo ? '★ Evolution unlocked' : 'Max level', 'xp'));
+      if (d.evolves && !cls) card.append(evo ? el('button', 'Choose class', () => evolution(id)) : el('p', `Level ${cap}: class evolution`));
       if (!own) card.append(button(`Recruit: ${d.cost} gold`, recruit, id, p.gold < d.cost));
       else card.append(
         button(inTeam ? 'Remove from team' : 'Add to team', toggle, id,
@@ -2396,8 +2455,40 @@ try {
       return card;
     });
     root.className = 'heroes';
+    queueMicrotask(() => offer(app.data.progress));
     show('Heroes', toast(message), el('p', `${bankText(p, ['gold'])}. Team ${p.formation.length}/${(HERO_RULES.slots + p.levels.capacity)}: ${p.formation.map((id) => HEROES[id].name).join(', ')}`),
       ...cards, el('button', 'Back', render));
+  }
+
+  // Opens by itself once per session for each hero that can evolve; the hero card can reopen it.
+  const offered = new Set();
+  function offer(p) {
+    const id = Object.keys(CLASSES).find((k) => !offered.has(k) && p.heroes[k] && !p.heroes[k].evolution && evolutionReady(k, p.heroes[k].level));
+    if (id) evolution(id);
+  }
+  function evolution(id) {
+    offered.add(id);
+    if (preparing()) section = 'Heroes';
+    const name = HEROES[id].name;
+    const cards = Object.entries(CLASSES[id]).map(([key, c]) => {
+      const card = el('section'), art = heroIcon(id, key);
+      art.style.cssText = 'align-self:center;width:96px;height:96px;image-rendering:pixelated';
+      card.append(art, el('h2', c.name), el('p', c.role), el('p', c.about), el('button', `Select ${c.name}`, () => {
+        const box = el('div');
+        box.className = 'dialog';
+        box.append(el('p', `${name} becomes a ${c.name}. This choice is permanent.`),
+          el('button', `Yes, become ${c.name}`, () => {
+            const p = app.data.progress;
+            if (evolve(p, id, key)) { message = `${name} is now a ${c.name}.`; keep(p); }
+            roster();
+          }),
+          el('button', 'Cancel', () => evolution(id)));
+        show(`Become ${c.name}?`, box);
+      }));
+      return card;
+    });
+    root.className = 'heroes';
+    show(`${name}: choose a class`, ...cards, el('button', 'Decide later', render));
   }
 
   function defenses() {
@@ -2590,6 +2681,7 @@ try {
       }
       hud();
       if (result) commit();
+      if (preparing()) offer(progress);
       if (result === 'victory' || result === 'defeat') app.finish(result === 'victory');
     }
     requestAnimationFrame(frame);
@@ -2676,6 +2768,7 @@ try {
       if (nativeApp) nodes.push(el('button', 'Exit', () => { app.shutdown(); nativeApp.exitApp(); }));
       if (notices[app.status]) nodes.push(el('p', notices[app.status]));
       show('Idle Kingdom Defense', ...nodes);
+      offer(app.data.progress);
     } else if (s === 'loading') show('Loading');
     else if (s === 'playing') battlefield();
     else if (s === 'paused') show('Paused', el('button', 'Resume', app.resume), toMenu);
