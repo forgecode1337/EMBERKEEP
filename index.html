@@ -190,7 +190,7 @@ const UPGRADES = Object.freeze({
 const RESEARCH = Object.freeze(['military', 'defense', 'economy']);
 
 const CONFIG = Object.freeze({
-  gameVersion: '0.23.0',
+  gameVersion: '0.24.0',
   saveVersion: 11,
   saveKey: 'ikd.save',
   debug: false, // set false for release
@@ -1274,7 +1274,7 @@ function flag(g, x, y, t, color) {
 }
 
 // Castle looks. The tier follows the levels bought in the Castle upgrade tab, so nothing new is saved.
-const CASTLE_TIERS = Object.freeze([[0, 'Basic Wooden Wall'], [4, 'Reinforced Wooden Fort'], [12, 'Stone Fortress'], [25, 'Advanced Fortress'], [45, 'Royal Fortress']]);
+const CASTLE_TIERS = Object.freeze([[0, 'Basic Wooden Wall'], [4, 'Reinforced Wooden Fort'], [12, 'Wood and Stone Fortress'], [25, 'Multi-level Stone Fortress'], [45, 'Royal Fortress']]);
 const castlePoints = (p) => Object.entries(UPGRADES).reduce((sum, [id, u]) => sum + (u.group === 'castle' ? p.levels[id] ?? 0 : 0), 0);
 const castleTier = (p) => CASTLE_TIERS.filter(([need]) => castlePoints(p) >= need).length;
 
@@ -1310,76 +1310,75 @@ function banner(g, x, y, w, h, c, trim) {
   for (let j = 0; j < 5; j++) { rect(g, c, x, y + h + j, w / 2 - j, 1); rect(g, c, x + w / 2 + j, y + h + j, w / 2 - j, 1); }
   rect(g, trim, x + w / 2 - 3, y + h / 3, 6, 6); rect(g, trim, x + w / 2 - 1, y + h / 3 - 3, 2, 3);
 }
+// Side view, cut through the wall: rear on the left, thick outer face (x 68-92) towards the enemy.
+// Floors: ground 218-270, second 164-218, third 107-164.
+const inside = (g, y, h, c) => { rect(g, EDGE, 0, y - 2, 72, h + 2); rect(g, c, 0, y, 70, h); for (let j = y + 8; j < y + h; j += 10) rect(g, '#00000030', 0, j, 70, 1); };
+const planks = (g, y, c = '#8a5a32') => { slab(g, c, 0, y, 72, 5); for (let x = 9; x < 70; x += 11) rect(g, '#00000050', x, y, 1, 5); };
+function stairs(g, x0, y0, x1, y1, c = '#a8703a') {
+  beam(g, x0, y0, x1, y1, '#6a4429', 3);
+  for (let i = 1; i < 9; i++) slab(g, c, Math.round(x0 + (x1 - x0) * i / 9) - 3, Math.round(y0 + (y1 - y0) * i / 9) - 2, 8, 2);
+}
+function ladder(g, x, y0, y1) { for (const dx of [0, 9]) beam(g, x + dx, y0, x + dx, y1, '#8a5a32', 2); for (let y = y0 + 5; y < y1; y += 7) rect(g, '#c49a45', x + 1, y, 9, 2); }
+// An arrow loop running through the whole thickness, wider on the inside.
+const loop = (g, y) => { rect(g, EDGE, 68, y - 5, 8, 12); rect(g, EDGE, 74, y - 2, 20, 5); rect(g, '#ffd23f', 69, y - 3, 4, 8); };
+const timber = (g, y, h) => { slab(g, '#9c6a3c', 70, y, 22, h); for (let x = 76; x < 90; x += 7) rect(g, '#00000055', x, y, 2, h); for (let j = y + 6; j < y + h; j += 22) slab(g, '#4a505c', 69, j, 24, 3); };
+const rock = (g, y, h, c) => { masonry(g, 68, y, 24, h, c); rect(g, '#ffffff50', 89, y, 3, h); };
+const parapet = (g, c) => { for (const x of [70, 84]) masonry(g, x, 95, 8, 12, c); };
+const gate = (g, frame, band) => { for (const y of [228, 262]) slab(g, band, 64, y, 30, 5); slab(g, frame, 64, 224, 6, 46); beam(g, 40, 268, 66, 232, frame, 4); for (let y = 238; y < 260; y += 7) rect(g, '#c3cad6', 66, y, 2, 2); };
 const CASTLE_ART = [
   null,
-  // 1: a raised timber deck behind a low palisade.
+  // 1: a thick log palisade with braces and a lookout walk on posts.
   (g) => {
-    for (const x of [14, 46, 80]) beam(g, x, 110, x, 268, '#6a4429', 4);
-    beam(g, 16, 120, 46, 180); beam(g, 46, 120, 16, 180); beam(g, 48, 120, 80, 180); beam(g, 80, 120, 48, 180);
-    for (let y = 116; y < 210; y += 12) rect(g, '#a8703a', 82, y, 10, 2); beam(g, 92, 110, 92, 215, '#8a5a32', 2);
-    slab(g, '#8a5a32', 6, 108, 86, 6); for (let x = 14; x < 90; x += 10) rect(g, '#00000045', x, 108, 1, 6);
-    logs(g, 8, 208, 84, 62, 12);
-    for (const y of [228, 252]) slab(g, '#6a4429', 8, y, 84, 4);
-    door(g, 50, 232, 24, 38, { wood: '#7a5128' }); rect(g, '#c49a45', 69, 250, 3, 4);
+    for (const x of [6, 40, 66]) beam(g, x, 110, x, 268, '#6a4429', 4);
+    beam(g, 8, 170, 40, 120); beam(g, 42, 170, 66, 120);
+    planks(g, 107); ladder(g, 16, 112, 268);
+    beam(g, 36, 268, 70, 214, '#8a5a32', 4);
+    logs(g, 68, 188, 24, 82, 8); beam(g, 68, 110, 68, 190, '#6a4429', 3);
+    for (const y of [206, 250]) slab(g, '#6a4429', 66, y, 28, 4);
   },
-  // 2: taller log walls with iron bands, a framed gate and a small watchtower.
+  // 2: two plank floors behind a full-height timber wall.
   (g) => {
-    for (const x of [8, 28]) beam(g, x, 78, x, 112, '#6a4429', 4);
-    slab(g, '#9c6a3c', 6, 80, 26, 16); rect(g, '#2b2230', 14, 84, 10, 8); roof(g, 19, 78, 17, 18, '#6f4a30');
-    for (const x of [14, 46, 80]) beam(g, x, 110, x, 180, '#6a4429', 5);
-    beam(g, 16, 118, 46, 150); beam(g, 80, 118, 48, 150);
-    slab(g, '#8a5a32', 6, 108, 86, 8); for (let x = 8; x <= 88; x += 16) slab(g, '#6a4429', x, 116, 4, 14); slab(g, '#8a5a32', 6, 128, 86, 4);
-    logs(g, 8, 150, 84, 120, 12);
-    for (const y of [176, 214, 250]) { slab(g, '#4a505c', 8, y, 84, 4); for (let x = 12; x < 90; x += 12) rect(g, '#c3cad6', x, y + 1, 2, 2); }
-    for (const x of [8, 82]) slab(g, '#6a4429', x, 148, 10, 122);
-    slab(g, '#6a4429', 44, 210, 40, 6); door(g, 48, 222, 32, 48, { iron: true, trim: '#8a5a32' });
-    pane(g, 22, 188);
+    inside(g, 112, 158, '#4a3226');
+    for (const x of [2, 36]) beam(g, x, 112, x, 268, '#6a4429', 4);
+    planks(g, 107); planks(g, 164); planks(g, 218);
+    stairs(g, 8, 266, 58, 220); stairs(g, 58, 214, 8, 166); ladder(g, 44, 110, 164);
+    timber(g, 107, 163); loop(g, 138); loop(g, 190); gate(g, '#6a4429', '#4a505c');
+    for (const x of [72, 82]) slab(g, '#8a5a32', x, 96, 7, 11);
   },
-  // 3: stone foundation and walls with two defensive towers.
+  // 3: stone ground floor and foundation, timber floors above.
   (g) => {
-    masonry(g, 14, 118, 72, 152, '#9a9cab');
-    merlons(g, 10, 107, 80, '#9a9cab', 5);
-    for (const x of [4, 76]) { masonry(g, x, 100, 20, 170, '#8b8d9c'); masonry(g, x - 2, 92, 24, 8, '#aaacbb'); roof(g, x + 10, 92, 13, 22, '#5d6780'); slit(g, x + 8, 120); slit(g, x + 8, 170, true); }
-    masonry(g, 4, 250, 92, 20, '#6d6f7c');
-    pane(g, 30, 150); pane(g, 60, 150);
-    door(g, 36, 228, 28, 42, { arch: true, iron: true, trim: '#c3cad6' });
+    inside(g, 112, 106, '#4a3226'); inside(g, 218, 52, '#4b4854');
+    beam(g, 2, 112, 2, 216, '#6a4429', 4);
+    planks(g, 107); planks(g, 164); masonry(g, 0, 216, 70, 7, '#8b8d9c');
+    stairs(g, 8, 266, 58, 220, '#aaacbb'); stairs(g, 58, 212, 8, 166); ladder(g, 44, 110, 164);
+    timber(g, 107, 110); rock(g, 217, 53, '#9a9cab'); loop(g, 138); loop(g, 190); gate(g, '#8b8d9c', '#4a505c');
+    for (const x of [72, 82]) slab(g, '#8a5a32', x, 96, 7, 11);
   },
-  // 4: a wider fortress with a keep, three towers, battlements and banners.
+  // 4: stone on all three levels, parapets and a rear tower.
   (g) => {
-    masonry(g, 30, 74, 40, 40, '#8b8d9c'); merlons(g, 28, 63, 44, '#aaacbb', 3); slit(g, 48, 82, true);
-    masonry(g, 14, 118, 72, 152, '#9a9cab');
-    for (const x of [2, 76]) {
-      masonry(g, x, 88, 22, 182, '#8b8d9c'); masonry(g, x - 2, 80, 26, 8, '#aaacbb'); roof(g, x + 11, 80, 12, 26, '#8c2f39');
-      slit(g, x + 9, 102, true); slit(g, x + 9, 150); slit(g, x + 9, 198, true);
-    }
-    masonry(g, 8, 114, 84, 10, '#aaacbb'); for (let x = 12; x < 90; x += 10) rect(g, EDGE, x, 124, 5, 6);
-    merlons(g, 8, 107, 84, '#aaacbb', 6);
-    masonry(g, 2, 246, 96, 24, '#6d6f7c');
-    banner(g, 27, 138, 12, 36, '#3d5a8c', '#f3d78c'); banner(g, 61, 138, 12, 36, '#3d5a8c', '#f3d78c');
-    slab(g, '#aaacbb', 32, 196, 36, 8); door(g, 36, 226, 28, 44, { arch: true, iron: true, grate: true, trim: '#c3cad6' });
+    inside(g, 112, 158, '#4b4854');
+    masonry(g, 0, 78, 12, 192, '#8b8d9c'); roof(g, 6, 78, 8, 20, '#8c2f39');
+    for (const y of [107, 164, 218]) masonry(g, 0, y, 70, 7, '#aaacbb');
+    stairs(g, 14, 266, 62, 221, '#aaacbb'); stairs(g, 62, 214, 14, 167, '#aaacbb'); stairs(g, 14, 160, 62, 110, '#aaacbb');
+    rock(g, 107, 163, '#9a9cab'); loop(g, 138); loop(g, 190); gate(g, '#6d6f7c', '#4a505c');
+    parapet(g, '#aaacbb'); masonry(g, 66, 107, 30, 5, '#aaacbb'); masonry(g, 0, 266, 96, 4, '#6d6f7c');
   },
-  // 5: the royal castle, with pale stone, tall spires, gold trim and great banners.
+  // 5: royal fortress in pale stone with gold trim, two towers and banners.
   (g) => {
     const stone = '#c9c4d6', pale = '#e2deec', gold = '#e9bd4a', blue = '#3450a8';
-    masonry(g, 32, 76, 36, 38, stone); roof(g, 50, 76, 22, 28, blue); slab(g, gold, 30, 74, 40, 3); pane(g, 45, 84, gold);
-    masonry(g, 14, 118, 72, 152, stone);
-    for (const x of [1, 75]) {
-      masonry(g, x, 84, 24, 186, stone); masonry(g, x - 1, 76, 26, 8, pale); slab(g, gold, x - 1, 84, 26, 3);
-      roof(g, x + 12, 76, 12, 26, blue); rect(g, gold, x + 11, 44, 3, 8); rect(g, gold, x + 9, 46, 7, 2);
-      pane(g, x + 7, 96, gold); slit(g, x + 10, 140, true); slit(g, x + 10, 210, true); slab(g, gold, x, 176, 24, 3);
-    }
-    masonry(g, 8, 114, 84, 10, pale); slab(g, gold, 8, 124, 84, 2);
-    merlons(g, 8, 107, 84, pale, 6); for (let i = 0; i < 6; i++) rect(g, gold, 8 + i * 14.4, 105, 12, 3);
-    masonry(g, 0, 244, 100, 26, '#8b869c'); slab(g, gold, 0, 244, 100, 2);
-    banner(g, 25, 136, 16, 48, '#a3293b', gold); banner(g, 59, 136, 16, 48, '#a3293b', gold);
-    slab(g, gold, 46, 146, 8, 8); rect(g, '#4fd8ff', 48, 148, 4, 4);
-    door(g, 34, 222, 32, 48, { wood: '#5a2a3a', arch: true, iron: true, grate: true, trim: gold });
-    for (const x of [28, 68]) { slab(g, gold, x, 214, 4, 8); rect(g, '#ff8a1f', x, 206, 4, 8); rect(g, '#ffd23f', x + 1, 208, 2, 4); }
+    inside(g, 112, 158, '#554a6a');
+    for (const [x, w] of [[0, 14], [72, 18]]) { masonry(g, x, 68, w, 202, stone); masonry(g, x - 1, 64, w + 2, 6, pale); roof(g, x + w / 2, 64, w / 2 + 2, 22, blue); slit(g, x + w / 2 - 2, 76, true); }
+    for (const y of [107, 164, 218]) { masonry(g, 0, y, 70, 7, pale); slab(g, gold, 0, y, 70, 2); }
+    stairs(g, 18, 266, 62, 221, pale); stairs(g, 62, 214, 18, 167, pale); stairs(g, 18, 160, 62, 110, pale);
+    banner(g, 22, 176, 9, 20, '#a3293b', gold);
+    rock(g, 107, 163, stone); loop(g, 138); loop(g, 190); gate(g, gold, gold);
+    for (const y of [164, 218]) slab(g, gold, 68, y, 24, 3);
+    parapet(g, pale); masonry(g, 66, 107, 30, 5, pale); slab(g, gold, 66, 107, 30, 2); masonry(g, 0, 264, 98, 6, '#8b869c');
   },
 ];
 // Flag poles for each tier: [x, y of the foot, colour].
-const CASTLE_FLAGS = [null, [[90, 108, '#d9413f']], [[19, 61, '#d9413f'], [86, 108, '#3979c5']], [[14, 71, '#d9413f'], [86, 71, '#3979c5']],
-  [[13, 55, '#d9413f'], [87, 55, '#3979c5'], [50, 63, '#f3d78c']], [[13, 46, '#d9413f'], [87, 46, '#3979c5'], [50, 50, '#f3d78c']]];
+const CASTLE_FLAGS = [null, [[90, 190, '#d9413f']], [[88, 96, '#d9413f']], [[72, 96, '#d9413f'], [88, 96, '#3979c5']],
+  [[6, 59, '#d9413f'], [88, 95, '#3979c5']], [[7, 43, '#d9413f'], [81, 43, '#3979c5']]];
 const castleImage = (tier) => cached(`castle,${tier}`, 110, 280, (g) => CASTLE_ART[tier](g));
 const castleFlash = (tier) => cached(`castle-hit,${tier}`, 110, 280, (g) => { g.drawImage(castleImage(tier), 0, 0); g.globalCompositeOperation = 'source-atop'; rect(g, '#e0524a88', 0, 0, 110, 280); });
 // Cracks and holes are painted only where the castle already has pixels.

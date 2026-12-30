@@ -14,8 +14,8 @@ The castle's look follows the total levels bought in the Castle upgrade tab. No 
 | --- | --- |
 | 0–3 | Basic Wooden Wall |
 | 4–11 | Reinforced Wooden Fort |
-| 12–24 | Stone Fortress |
-| 25–44 | Advanced Fortress |
+| 12–24 | Wood and Stone Fortress |
+| 25–44 | Multi-level Stone Fortress |
 | 45+ | Royal Fortress |
 
-Cracks appear at 66% castle health or less, and fire and smoke at 33%. The Castle Wall barricade uses the same material as the current tier. Thresholds are in `CASTLE_TIERS`.
+The fortress is drawn in side view as a cut through the wall, with up to three floors joined by stairs and ladders (art only; `CASTLE_ART`). Cracks appear at 66% castle health or less, and fire and smoke at 33%. The Castle Wall barricade uses the same material as the current tier. Thresholds are in `CASTLE_TIERS`.
