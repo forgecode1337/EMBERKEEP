@@ -190,7 +190,7 @@ const UPGRADES = Object.freeze({
 const RESEARCH = Object.freeze(['military', 'defense', 'economy']);
 
 const CONFIG = Object.freeze({
-  gameVersion: '0.22.0',
+  gameVersion: '0.23.0',
   saveVersion: 11,
   saveKey: 'ikd.save',
   debug: false, // set false for release
@@ -1273,6 +1273,166 @@ function flag(g, x, y, t, color) {
   for (let i = 0; i < 4; i++) rect(g, color, x + 2 + i * 3, y - 16 + Math.round(Math.sin(t * 5 + i)), 3, 8 - i);
 }
 
+// Castle looks. The tier follows the levels bought in the Castle upgrade tab, so nothing new is saved.
+const CASTLE_TIERS = Object.freeze([[0, 'Basic Wooden Wall'], [4, 'Reinforced Wooden Fort'], [12, 'Stone Fortress'], [25, 'Advanced Fortress'], [45, 'Royal Fortress']]);
+const castlePoints = (p) => Object.entries(UPGRADES).reduce((sum, [id, u]) => sum + (u.group === 'castle' ? p.levels[id] ?? 0 : 0), 0);
+const castleTier = (p) => CASTLE_TIERS.filter(([need]) => castlePoints(p) >= need).length;
+
+// Game coordinates. The ground is y=270, and ranged heroes stand on a deck at y=107 in every tier.
+const EDGE = '#0d0b14';
+const slab = (g, c, x, y, w, h) => { rect(g, EDGE, x - 2, y - 2, w + 4, h + 4); rect(g, c, x, y, w, h); rect(g, '#ffffff30', x, y, w, 2); rect(g, '#00000040', x + w - 3, y, 3, h); };
+// Upright logs with sharpened tips.
+function logs(g, x, y, w, h, wide = 10) {
+  for (let i = 0; i + wide <= w; i += wide) {
+    const c = i / wide % 2 ? '#8a5a32' : '#9c6a3c', top = y + (i / wide % 3) * 2;
+    rect(g, EDGE, x + i - 1, top + 5, wide + 2, h - (top - y) - 4); rect(g, c, x + i, top + 6, wide - 1, h - (top - y) - 6);
+    for (let j = 0; j < 7; j++) { const half = Math.round((wide / 2) * (j + 1) / 7); rect(g, EDGE, x + i + wide / 2 - half - 1, top + j - 1, half * 2 + 1, 1); rect(g, c, x + i + wide / 2 - half, top + j, half * 2 - 1, 1); }
+    rect(g, '#ffffff30', x + i + 1, top + 6, 2, h - (top - y) - 8); rect(g, '#00000030', x + i + wide - 3, top + 6, 2, h - (top - y) - 8);
+  }
+}
+function beam(g, x0, y0, x1, y1, c = '#6a4429', t = 3) {
+  const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
+  for (const [color, size, pad] of [[EDGE, t + 2, 1], [c, t, 0]]) for (let i = 0; i <= n; i++) rect(g, color, x0 + (x1 - x0) * i / n - pad, y0 + (y1 - y0) * i / n - pad, size, size);
+}
+function door(g, x, y, w, h, { wood = '#6a4429', arch = false, iron = false, grate = false, trim } = {}) {
+  if (arch) { for (let j = 0; j < w / 2; j += 2) { const half = Math.round(Math.sqrt((w / 2) ** 2 - (w / 2 - j - 2) ** 2)); rect(g, trim ?? EDGE, x + w / 2 - half - 3, y - w / 2 + j - 2, half * 2 + 6, 2); rect(g, wood, x + w / 2 - half, y - w / 2 + j, half * 2, 2); } }
+  rect(g, EDGE, x - 2, y - (arch ? 0 : 2), w + 4, h + (arch ? 0 : 2)); rect(g, wood, x, y, w, h);
+  if (trim) { rect(g, trim, x - 3, y, 3, h); rect(g, trim, x + w, y, 3, h); if (!arch) rect(g, trim, x - 3, y - 3, w + 6, 3); }
+  for (let i = 6; i < w; i += 7) rect(g, '#00000055', x + i, y, 2, h);
+  if (iron) for (const j of [8, h - 12]) { rect(g, '#3a3d47', x, y + j, w, 4); for (let i = 3; i < w; i += 7) rect(g, '#c3cad6', x + i, y + j + 1, 2, 2); }
+  if (grate) { for (let i = 3; i < w; i += 7) rect(g, '#2b2f3a', x + i, y - (arch ? w / 2 - 5 : 0), 2, h + (arch ? w / 2 - 5 : 0)); for (let j = 4; j < h; j += 10) rect(g, '#2b2f3a', x, y + j, w, 2); }
+}
+const slit = (g, x, y, lit) => { rect(g, EDGE, x - 1, y - 1, 6, 14); rect(g, lit ? '#ffd23f' : '#2b2230', x, y, 4, 12); };
+const pane = (g, x, y, frame = '#3b2a18') => { rect(g, EDGE, x - 1, y - 1, 12, 18); rect(g, '#ffd23f', x + 1, y + 1, 8, 14); rect(g, frame, x + 4, y + 1, 2, 14); rect(g, frame, x + 1, y + 7, 8, 2); };
+const merlons = (g, x, y, w, c, count) => { const gap = (w - count * 12) / (count - 1); for (let i = 0; i < count; i++) masonry(g, x + i * (12 + gap), y, 12, 11, c); };
+function banner(g, x, y, w, h, c, trim) {
+  rect(g, EDGE, x - 2, y - 3, w + 4, h + 3); rect(g, c, x, y, w, h); rect(g, trim, x - 3, y - 3, w + 6, 3); rect(g, trim, x, y + h - 4, w, 2);
+  for (let j = 0; j < 5; j++) { rect(g, c, x, y + h + j, w / 2 - j, 1); rect(g, c, x + w / 2 + j, y + h + j, w / 2 - j, 1); }
+  rect(g, trim, x + w / 2 - 3, y + h / 3, 6, 6); rect(g, trim, x + w / 2 - 1, y + h / 3 - 3, 2, 3);
+}
+const CASTLE_ART = [
+  null,
+  // 1: a raised timber deck behind a low palisade.
+  (g) => {
+    for (const x of [14, 46, 80]) beam(g, x, 110, x, 268, '#6a4429', 4);
+    beam(g, 16, 120, 46, 180); beam(g, 46, 120, 16, 180); beam(g, 48, 120, 80, 180); beam(g, 80, 120, 48, 180);
+    for (let y = 116; y < 210; y += 12) rect(g, '#a8703a', 82, y, 10, 2); beam(g, 92, 110, 92, 215, '#8a5a32', 2);
+    slab(g, '#8a5a32', 6, 108, 86, 6); for (let x = 14; x < 90; x += 10) rect(g, '#00000045', x, 108, 1, 6);
+    logs(g, 8, 208, 84, 62, 12);
+    for (const y of [228, 252]) slab(g, '#6a4429', 8, y, 84, 4);
+    door(g, 50, 232, 24, 38, { wood: '#7a5128' }); rect(g, '#c49a45', 69, 250, 3, 4);
+  },
+  // 2: taller log walls with iron bands, a framed gate and a small watchtower.
+  (g) => {
+    for (const x of [8, 28]) beam(g, x, 78, x, 112, '#6a4429', 4);
+    slab(g, '#9c6a3c', 6, 80, 26, 16); rect(g, '#2b2230', 14, 84, 10, 8); roof(g, 19, 78, 17, 18, '#6f4a30');
+    for (const x of [14, 46, 80]) beam(g, x, 110, x, 180, '#6a4429', 5);
+    beam(g, 16, 118, 46, 150); beam(g, 80, 118, 48, 150);
+    slab(g, '#8a5a32', 6, 108, 86, 8); for (let x = 8; x <= 88; x += 16) slab(g, '#6a4429', x, 116, 4, 14); slab(g, '#8a5a32', 6, 128, 86, 4);
+    logs(g, 8, 150, 84, 120, 12);
+    for (const y of [176, 214, 250]) { slab(g, '#4a505c', 8, y, 84, 4); for (let x = 12; x < 90; x += 12) rect(g, '#c3cad6', x, y + 1, 2, 2); }
+    for (const x of [8, 82]) slab(g, '#6a4429', x, 148, 10, 122);
+    slab(g, '#6a4429', 44, 210, 40, 6); door(g, 48, 222, 32, 48, { iron: true, trim: '#8a5a32' });
+    pane(g, 22, 188);
+  },
+  // 3: stone foundation and walls with two defensive towers.
+  (g) => {
+    masonry(g, 14, 118, 72, 152, '#9a9cab');
+    merlons(g, 10, 107, 80, '#9a9cab', 5);
+    for (const x of [4, 76]) { masonry(g, x, 100, 20, 170, '#8b8d9c'); masonry(g, x - 2, 92, 24, 8, '#aaacbb'); roof(g, x + 10, 92, 13, 22, '#5d6780'); slit(g, x + 8, 120); slit(g, x + 8, 170, true); }
+    masonry(g, 4, 250, 92, 20, '#6d6f7c');
+    pane(g, 30, 150); pane(g, 60, 150);
+    door(g, 36, 228, 28, 42, { arch: true, iron: true, trim: '#c3cad6' });
+  },
+  // 4: a wider fortress with a keep, three towers, battlements and banners.
+  (g) => {
+    masonry(g, 30, 74, 40, 40, '#8b8d9c'); merlons(g, 28, 63, 44, '#aaacbb', 3); slit(g, 48, 82, true);
+    masonry(g, 14, 118, 72, 152, '#9a9cab');
+    for (const x of [2, 76]) {
+      masonry(g, x, 88, 22, 182, '#8b8d9c'); masonry(g, x - 2, 80, 26, 8, '#aaacbb'); roof(g, x + 11, 80, 12, 26, '#8c2f39');
+      slit(g, x + 9, 102, true); slit(g, x + 9, 150); slit(g, x + 9, 198, true);
+    }
+    masonry(g, 8, 114, 84, 10, '#aaacbb'); for (let x = 12; x < 90; x += 10) rect(g, EDGE, x, 124, 5, 6);
+    merlons(g, 8, 107, 84, '#aaacbb', 6);
+    masonry(g, 2, 246, 96, 24, '#6d6f7c');
+    banner(g, 27, 138, 12, 36, '#3d5a8c', '#f3d78c'); banner(g, 61, 138, 12, 36, '#3d5a8c', '#f3d78c');
+    slab(g, '#aaacbb', 32, 196, 36, 8); door(g, 36, 226, 28, 44, { arch: true, iron: true, grate: true, trim: '#c3cad6' });
+  },
+  // 5: the royal castle, with pale stone, tall spires, gold trim and great banners.
+  (g) => {
+    const stone = '#c9c4d6', pale = '#e2deec', gold = '#e9bd4a', blue = '#3450a8';
+    masonry(g, 32, 76, 36, 38, stone); roof(g, 50, 76, 22, 28, blue); slab(g, gold, 30, 74, 40, 3); pane(g, 45, 84, gold);
+    masonry(g, 14, 118, 72, 152, stone);
+    for (const x of [1, 75]) {
+      masonry(g, x, 84, 24, 186, stone); masonry(g, x - 1, 76, 26, 8, pale); slab(g, gold, x - 1, 84, 26, 3);
+      roof(g, x + 12, 76, 12, 26, blue); rect(g, gold, x + 11, 44, 3, 8); rect(g, gold, x + 9, 46, 7, 2);
+      pane(g, x + 7, 96, gold); slit(g, x + 10, 140, true); slit(g, x + 10, 210, true); slab(g, gold, x, 176, 24, 3);
+    }
+    masonry(g, 8, 114, 84, 10, pale); slab(g, gold, 8, 124, 84, 2);
+    merlons(g, 8, 107, 84, pale, 6); for (let i = 0; i < 6; i++) rect(g, gold, 8 + i * 14.4, 105, 12, 3);
+    masonry(g, 0, 244, 100, 26, '#8b869c'); slab(g, gold, 0, 244, 100, 2);
+    banner(g, 25, 136, 16, 48, '#a3293b', gold); banner(g, 59, 136, 16, 48, '#a3293b', gold);
+    slab(g, gold, 46, 146, 8, 8); rect(g, '#4fd8ff', 48, 148, 4, 4);
+    door(g, 34, 222, 32, 48, { wood: '#5a2a3a', arch: true, iron: true, grate: true, trim: gold });
+    for (const x of [28, 68]) { slab(g, gold, x, 214, 4, 8); rect(g, '#ff8a1f', x, 206, 4, 8); rect(g, '#ffd23f', x + 1, 208, 2, 4); }
+  },
+];
+// Flag poles for each tier: [x, y of the foot, colour].
+const CASTLE_FLAGS = [null, [[90, 108, '#d9413f']], [[19, 61, '#d9413f'], [86, 108, '#3979c5']], [[14, 71, '#d9413f'], [86, 71, '#3979c5']],
+  [[13, 55, '#d9413f'], [87, 55, '#3979c5'], [50, 63, '#f3d78c']], [[13, 46, '#d9413f'], [87, 46, '#3979c5'], [50, 50, '#f3d78c']]];
+const castleImage = (tier) => cached(`castle,${tier}`, 110, 280, (g) => CASTLE_ART[tier](g));
+const castleFlash = (tier) => cached(`castle-hit,${tier}`, 110, 280, (g) => { g.drawImage(castleImage(tier), 0, 0); g.globalCompositeOperation = 'source-atop'; rect(g, '#e0524a88', 0, 0, 110, 280); });
+// Cracks and holes are painted only where the castle already has pixels.
+const castleWorn = (tier, stage) => cached(`castle-worn,${tier},${stage}`, 110, 280, (g) => {
+  g.drawImage(castleImage(tier), 0, 0); g.globalCompositeOperation = 'source-atop';
+  const crack = (pts) => { for (let i = 1; i < pts.length; i++) { beam(g, ...pts[i - 1], ...pts[i], '#1c1620', 1); } };
+  crack([[24, 214], [30, 222], [27, 232], [34, 244]]); crack([[78, 150], [70, 160], [74, 170], [68, 180]]); crack([[40, 112], [44, 124], [38, 132]]);
+  if (stage < 2) return;
+  crack([[12, 160], [22, 168], [18, 182], [26, 190]]); crack([[84, 214], [76, 226], [82, 240], [72, 254]]); crack([[52, 180], [60, 188], [54, 200]]);
+  for (const [x, y] of [[20, 236], [72, 196], [44, 140]]) { blob(g, '#1c1620', x, y, 7, 2); rect(g, '#00000070', x - 8, y + 6, 16, 3); }
+});
+function drawCastle(ctx, tier, ratio, hurt, t) {
+  const stage = ratio <= 0.33 ? 2 : ratio <= 0.66 ? 1 : 0;
+  ctx.drawImage(stage ? castleWorn(tier, stage) : castleImage(tier), 0, 0);
+  for (const [i, [x, y, color]] of CASTLE_FLAGS[tier].entries()) flag(ctx, x, y, t + i, color);
+  if (hurt) ctx.drawImage(castleFlash(tier), 0, 0);
+  if (stage) for (const [x, y] of [[12, 264], [26, 267], [84, 265]]) { rect(ctx, EDGE, x - 1, y - 1, 9, 6); rect(ctx, tier < 3 ? '#8a5a32' : '#8b8d9c', x, y, 7, 4); }
+  if (stage < 2) return;
+  for (const [x, y] of [[20, 236], tier === 1 ? [72, 244] : [72, 196]]) {
+    for (let i = 0; i < 4; i++) { const h = 6 + Math.round(Math.sin(t * 9 + i * 2 + x) * 3); rect(ctx, i % 2 ? '#ffd23f' : '#ff6a1f', x - 6 + i * 3, y + 4 - h, 3, h); }
+    for (let i = 0; i < 3; i++) { const k = (t * 0.5 + i / 3 + x / 100) % 1; blob(ctx, `rgba(50,45,60,${(0.6 * (1 - k)).toFixed(2)})`, x + Math.sin(k * 5 + i) * 6, y - 8 - k * 46, 3 + Math.round(k * 5), 2); }
+  }
+}
+// The road barricade shares the castle's material. It shrinks as it takes damage and gains bands as it levels up.
+function drawBarricade(ctx, tier, level, ratio) {
+  const h = Math.round(70 * ratio), top = 270 - h;
+  rect(ctx, tier < 3 ? '#4a3020' : '#4c4742', 93, 262, 12, 8);
+  if (h < 1) return;
+  if (tier < 3) {
+    if (h > 8) logs(ctx, 93, top, 12, h, 6); else rect(ctx, '#8a5a32', 93, top, 12, h);
+    if (h > 22) for (const y of [top + 14, 256]) slab(ctx, tier === 2 || level >= 5 ? '#4a505c' : '#6a4429', 93, y, 12, 3);
+  } else {
+    masonry(ctx, 93, top, 12, h, tier === 5 ? '#c9c4d6' : STRUCTURES.wall.color);
+    if (h > 10) slab(ctx, tier === 5 ? '#e9bd4a' : '#aaacbb', 92, top, 14, 4);
+    if (level >= 5 && h > 24) slab(ctx, '#4a505c', 93, top + 18, 12, 3);
+  }
+  if (ratio <= 0.5 && h > 12) { beam(ctx, 96, top + 5, 101, top + Math.min(h - 3, 16), '#1c1620', 1); beam(ctx, 101, top + Math.min(h - 3, 16), 97, top + Math.min(h - 2, 28), '#1c1620', 1); }
+}
+// When the tier goes up, the new castle is built from the ground over the old one.
+const BUILD_SECONDS = 1.4;
+let builtTier = 0, building = null;
+function showCastle(ctx, tier, ratio, hurt, t, animate) {
+  if (builtTier && tier > builtTier && animate) building = { from: builtTier, at: performance.now() };
+  builtTier = tier;
+  const k = building ? (performance.now() - building.at) / 1000 / BUILD_SECONDS : 1;
+  if (k >= 1 || tier <= building.from) { building = null; return drawCastle(ctx, tier, ratio, hurt, t); }
+  const line = Math.round(280 - (280 - 40) * k);
+  const part = (which, y, h) => { ctx.save(); ctx.beginPath(); ctx.rect(0, y, 112, h); ctx.clip(); drawCastle(ctx, which, ratio, hurt, t); ctx.restore(); };
+  part(building.from, 0, line); part(tier, line, 290 - line);
+  for (let x = 0; x < 100; x += 9) { blob(ctx, '#d8c9a0aa', x + 4, line + Math.sin(x + k * 20) * 3, 5, 2); }
+  for (let i = 0; i < 7; i++) { const x = (i * 37 + Math.round(k * 90)) % 100, y = line - 6 - (i * 11) % 26; rect(ctx, '#fff1a8', x, y - 3, 1, 7); rect(ctx, '#fff1a8', x - 3, y, 7, 1); }
+}
+
 // Stick-figure rig shared by every character. All art is drawn from 1px rects, and the dark outline is added afterwards.
 const HI = '#ffffff45', LO = '#00000055', EYE = '#ffe14d', INK = '#140f1c';
 const shade = (c, k = 0.68) => '#' + [1, 3, 5].map((i) => Math.min(255, Math.round(parseInt(c.slice(i, i + 2), 16) * k)).toString(16).padStart(2, '0')).join('');
@@ -1712,13 +1872,8 @@ function draw(ctx, b, maxHealth, p, quality = 'medium', headroom = 0) {
   for (const [x, y] of [[148, 99], [330, 77]]) { box('#7fd4eecc', x, y, 8, 60); for (let i = 0; i < 6; i++) box('#ffffffcc', x + 1 + (i % 3) * 2, y + ((t * 40 + i * 10) % 56), 2, 5); box('#ffffff99', x - 4, y + 58, 16, 3); }
   if (b.foes.some((f) => f.e.boss)) box('#3a0f2a44', 0, 0, 480, 300);
 
-  const stone = b.hurt > 0 ? '#c9777a' : '#9a9cab';
-  masonry(ctx, 10, 120, 80, 150, stone);
-  for (let i = 0; i < 4; i++) masonry(ctx, 10 + i * 22, 107, 14, 11, stone);
-  for (const x of [16, 72]) { box('#0d0b14', x - 1, 151, 12, 18); box('#ffd23f', x + 1, 153, 8, 14); box('#3b2a18', x + 4, 153, 2, 14); }
-  box('#0d0b14', 51, 222, 36, 48); box('#0d0b14', 57, 216, 24, 6); box('#6a4429', 55, 222, 28, 48); for (let x = 62; x < 83; x += 7) box('#00000055', x, 222, 2, 48);
-  box('#8c2f39', 42, 132, 16, 30 + Math.sin(t * 4) * 2); box('#f3d78c', 47, 140, 6, 6);
-  flag(ctx, 12, 107, t, '#d9413f'); flag(ctx, 84, 107, t + 1, '#3979c5');
+  const tier = castleTier(p);
+  showCastle(ctx, tier, b.hp / maxHealth, b.hurt > 0, t, rich && !globalThis.matchMedia?.('(prefers-reduced-motion:reduce)').matches);
   bar(10, 278, 120, 10, b.hp / maxHealth);
 
   const roofs = { arrowtower: '#2f8f57', cannon: '#c0473a', frost: '#4fb8e0', magetower: '#8a57d6' };
@@ -1737,9 +1892,7 @@ function draw(ctx, b, maxHealth, p, quality = 'medium', headroom = 0) {
     text(level, d.x, 177, 11);
   }
   if (b.wall.max) {
-    const h = 70 * b.wall.hp / b.wall.max;
-    box('#4c4742', 93, 262, 12, 8);
-    if (h >= 1) masonry(ctx, 93, 270 - h, 12, h, STRUCTURES.wall.color);
+    drawBarricade(ctx, tier, p.structures.wall ?? 0, b.wall.hp / b.wall.max);
     bar(84, 190, 30, 4, b.wall.hp / b.wall.max);
   }
 
@@ -2540,7 +2693,9 @@ try {
       return card;
     });
     root.className = 'heroes';
-    show('Upgrades', toast(message), el('p', bankText(p, ['gold', 'wood', 'crystals'])), tabRow, ...cards, el('button', 'Back', render));
+    const next = CASTLE_TIERS[castleTier(p)];
+    const look = tab === 'castle' ? [el('p', `Castle: ${CASTLE_TIERS[castleTier(p) - 1][1]}. ${next ? `${next[1]} at ${next[0]} castle upgrades (you have ${castlePoints(p)}).` : 'Fully built.'}`)] : [];
+    show('Upgrades', toast(message), el('p', bankText(p, ['gold', 'wood', 'crystals'])), tabRow, ...look, ...cards, el('button', 'Back', render));
   }
 
   const span = (s) => `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
